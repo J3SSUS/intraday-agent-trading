@@ -1,0 +1,13 @@
+# Local keys and data
+.env
+data/
+mlruns/
+*.sqlite
+
+# Python
+__pycache__/
+.venv/
+
+# Personal notes
+BACKLOG.md
+docs/skills.md

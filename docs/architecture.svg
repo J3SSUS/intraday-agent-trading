@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="990" viewBox="0 0 1800 990" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker></defs>
+<rect x="0" y="0" width="1800" height="990" rx="0" fill="#ffffff" stroke="#ffffff" stroke-width="1.2"/>
+<text x="40" y="46" font-size="26" font-weight="bold" fill="#1f2937" text-anchor="start">Trading Desk · architecture and variants</text>
+<text x="40" y="72" font-size="13.5" font-weight="normal" fill="#4b5563" text-anchor="start">A chain of 6 slots. Each variant changes one slot (or adds a filter), is measured against the champion and stays only if it improves the result.</text>
+<rect x="24" y="92" width="1752" height="186" rx="12" fill="#fff8ee" stroke="#f0d9b5" stroke-width="1.2"/>
+<text x="44" y="118" font-size="13" font-weight="bold" fill="#9a5b00" text-anchor="start">SLOW LOOP · LLM agents · 08:00 ET (pre-market) and on every new story</text>
+<rect x="56" y="140" width="210" height="96" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="68" y="162" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Sources</text>
+<text x="68" y="182" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">News: Alpaca</text>
+<text x="68" y="199" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">Macro: FRED and Fed</text>
+<text x="68" y="216" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">VIX: yesterday&#x27;s close (Cboe)</text>
+<line x1="266" y1="188" x2="304" y2="188" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="306" y="140" width="210" height="96" rx="8" fill="#fdf1df" stroke="#d08a1e" stroke-width="1.2"/>
+<text x="318" y="162" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Context agents</text>
+<text x="318" y="182" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">3B: single agent</text>
+<text x="318" y="199" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">3C: debate (LangGraph)</text>
+<text x="318" y="216" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">1C: catalyst type</text>
+<line x1="516" y1="188" x2="546" y2="188" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="548" y="140" width="180" height="96" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="560" y="162" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">SQLite</text>
+<text x="560" y="182" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">bias or veto per stock,</text>
+<text x="560" y="199" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">with verified sources</text>
+<rect x="1060" y="130" width="700" height="116" rx="8" fill="#fffdf8" stroke="#d08a1e" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1076" y="156" font-size="14" font-weight="bold" fill="#9a5b00" text-anchor="start">3D ★ The LLM trades · shadow only, outside the chain</text>
+<text x="1076" y="180" font-size="12" font-weight="normal" fill="#4b5563" text-anchor="start">Every 30 min (09:45–15:15 ET), the LLM sees indicators and news and decides to buy or not, with stop and target.</text>
+<text x="1076" y="200" font-size="12" font-weight="normal" fill="#4b5563" text-anchor="start">Replaces slots 2 to 5. The code validates the answer, computes the size and applies the risk engine.</text>
+<text x="1076" y="220" font-size="12" font-weight="normal" fill="#4b5563" text-anchor="start">Compared with the full champion over 8 weeks in paper. Who decides better, an LLM or the rules?</text>
+<rect x="24" y="290" width="1752" height="440" rx="12" fill="#f5f8fc" stroke="#d5e1ef" stroke-width="1.2"/>
+<text x="44" y="316" font-size="13" font-weight="bold" fill="#1d4f8a" text-anchor="start">FAST LOOP · deterministic code, no tokens</text>
+<text x="656" y="316" font-size="13" font-weight="bold" fill="#1d4f8a" text-anchor="start">every 5-min bar, 09:35–15:55 ET · Alpaca bars (IEX)</text>
+<line x1="638" y1="236" x2="638" y2="332" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="646" y="262" font-size="11.5" font-weight="normal" fill="#6b7280" text-anchor="start" font-style="italic">the code reads the context</text>
+<rect x="40" y="334" width="220" height="376" rx="10" fill="#ffffff" stroke="#c7d2e0" stroke-width="1.2"/>
+<text x="52" y="359" font-size="15" font-weight="bold" fill="#1f2937" text-anchor="start">1 · Selection</text>
+<text x="52" y="378" font-size="12" font-weight="normal" fill="#6b7280" text-anchor="start">which stocks do I watch?</text>
+<line x1="52" y1="390" x2="248" y2="390" stroke="#e5e7eb"/>
+<rect x="50" y="400" width="200" height="42" rx="6" fill="#f1f3f5" stroke="#adb5bd" stroke-width="1.2"/>
+<text x="60" y="417" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">1A Fixed stocks</text>
+<text x="60" y="433" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Base · 10 high-volume</text>
+<rect x="50" y="450" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="60" y="467" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">1B Stocks in play</text>
+<text x="60" y="483" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Relative volume, top 500</text>
+<rect x="50" y="500" width="200" height="42" rx="6" fill="#fdf1df" stroke="#d08a1e" stroke-width="1.2"/>
+<text x="60" y="517" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">1C ★ Catalyst</text>
+<text x="60" y="533" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">1B + type of news</text>
+<line x1="260" y1="368" x2="284" y2="368" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="284" y="334" width="220" height="376" rx="10" fill="#ffffff" stroke="#c7d2e0" stroke-width="1.2"/>
+<text x="296" y="359" font-size="15" font-weight="bold" fill="#1f2937" text-anchor="start">2 · Signal</text>
+<text x="296" y="378" font-size="12" font-weight="normal" fill="#6b7280" text-anchor="start">is there an entry?</text>
+<line x1="296" y1="390" x2="492" y2="390" stroke="#e5e7eb"/>
+<rect x="294" y="400" width="200" height="42" rx="6" fill="#f1f3f5" stroke="#adb5bd" stroke-width="1.2"/>
+<text x="304" y="417" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">2A 15-min range</text>
+<text x="304" y="433" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Base · opening breakout</text>
+<rect x="294" y="450" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="304" y="467" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">2B 5- and 30-min range</text>
+<text x="304" y="483" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Does the length matter?</text>
+<rect x="294" y="500" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="304" y="517" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">2C VWAP pullback</text>
+<text x="304" y="533" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Entry with the trend</text>
+<rect x="294" y="550" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="304" y="567" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">2D Key level</text>
+<text x="304" y="583" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Prior-day or pre-market high</text>
+<line x1="504" y1="368" x2="528" y2="368" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="528" y="334" width="220" height="376" rx="10" fill="#ffffff" stroke="#c7d2e0" stroke-width="1.2"/>
+<text x="540" y="359" font-size="15" font-weight="bold" fill="#1f2937" text-anchor="start">3 · Context</text>
+<text x="540" y="378" font-size="12" font-weight="normal" fill="#6b7280" text-anchor="start">does anything invalidate it?</text>
+<line x1="540" y1="390" x2="736" y2="390" stroke="#e5e7eb"/>
+<rect x="538" y="400" width="200" height="42" rx="6" fill="#f1f3f5" stroke="#adb5bd" stroke-width="1.2"/>
+<text x="548" y="417" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">3A No context</text>
+<text x="548" y="433" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Base</text>
+<rect x="538" y="450" width="200" height="42" rx="6" fill="#fdf1df" stroke="#d08a1e" stroke-width="1.2"/>
+<text x="548" y="467" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">3B News agent</text>
+<text x="548" y="483" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Card and veto</text>
+<rect x="538" y="500" width="200" height="42" rx="6" fill="#fdf1df" stroke="#d08a1e" stroke-width="1.2"/>
+<text x="548" y="517" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">3C Multi-agent</text>
+<text x="548" y="533" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Bull and bear debate</text>
+<line x1="748" y1="368" x2="772" y2="368" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="772" y="334" width="220" height="376" rx="10" fill="#ffffff" stroke="#c7d2e0" stroke-width="1.2"/>
+<text x="784" y="359" font-size="15" font-weight="bold" fill="#1f2937" text-anchor="start">4 · Exit</text>
+<text x="784" y="378" font-size="12" font-weight="normal" fill="#6b7280" text-anchor="start">stop and target</text>
+<line x1="784" y1="390" x2="980" y2="390" stroke="#e5e7eb"/>
+<rect x="782" y="400" width="200" height="42" rx="6" fill="#f1f3f5" stroke="#adb5bd" stroke-width="1.2"/>
+<text x="792" y="417" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">4A 2R target</text>
+<text x="792" y="433" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Base · signal&#x27;s stop</text>
+<rect x="782" y="450" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="792" y="467" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">4B Volatility-based</text>
+<text x="792" y="483" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">ATR stop and target</text>
+<rect x="782" y="500" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="792" y="517" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">4C Trailing stop</text>
+<text x="792" y="533" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Lets winners run</text>
+<rect x="782" y="550" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="792" y="567" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">4D Level-based</text>
+<text x="792" y="583" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Support and resistance</text>
+<line x1="992" y1="368" x2="1016" y2="368" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1016" y="334" width="220" height="376" rx="10" fill="#ffffff" stroke="#c7d2e0" stroke-width="1.2"/>
+<text x="1028" y="359" font-size="15" font-weight="bold" fill="#1f2937" text-anchor="start">5 · Filters (list)</text>
+<text x="1028" y="378" font-size="12" font-weight="normal" fill="#6b7280" text-anchor="start">do I let it through?</text>
+<line x1="1028" y1="390" x2="1224" y2="390" stroke="#e5e7eb"/>
+<rect x="1026" y="400" width="200" height="42" rx="6" fill="#f1f3f5" stroke="#adb5bd" stroke-width="1.2"/>
+<text x="1036" y="417" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">5A No filters</text>
+<text x="1036" y="433" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Base</text>
+<rect x="1026" y="450" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="1036" y="467" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">5B Original simulation</text>
+<text x="1036" y="483" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">From day-trader-skill</text>
+<rect x="1026" y="500" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="1036" y="517" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">5C ★ Improved simulation</text>
+<text x="1036" y="533" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Blocks, similar days, costs</text>
+<rect x="1026" y="550" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="1036" y="567" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">5D ★ ML model</text>
+<text x="1036" y="583" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">LightGBM, meta-labeling</text>
+<rect x="1026" y="600" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="1036" y="617" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">5E Trend</text>
+<text x="1036" y="633" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">EMA 20 · SMA 50 · RSI &lt; 70</text>
+<rect x="1026" y="650" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="1036" y="667" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">5F Market</text>
+<text x="1036" y="683" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">SPY bearish or high volatility</text>
+<line x1="1236" y1="368" x2="1260" y2="368" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1260" y="334" width="220" height="376" rx="10" fill="#ffffff" stroke="#c7d2e0" stroke-width="1.2"/>
+<text x="1272" y="359" font-size="15" font-weight="bold" fill="#1f2937" text-anchor="start">6 · Sizing</text>
+<text x="1272" y="378" font-size="12" font-weight="normal" fill="#6b7280" text-anchor="start">how much do I risk?</text>
+<line x1="1272" y1="390" x2="1468" y2="390" stroke="#e5e7eb"/>
+<rect x="1270" y="400" width="200" height="42" rx="6" fill="#f1f3f5" stroke="#adb5bd" stroke-width="1.2"/>
+<text x="1280" y="417" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">6A Fixed risk</text>
+<text x="1280" y="433" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Base · 0.5% per trade</text>
+<rect x="1270" y="450" width="200" height="42" rx="6" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="1280" y="467" font-size="12.5" font-weight="bold" fill="#1f2937" text-anchor="start">6B Probability-based</text>
+<text x="1280" y="483" font-size="11" font-weight="normal" fill="#4b5563" text-anchor="start">Capped · requires 5B–5D</text>
+<line x1="1480" y1="368" x2="1510" y2="368" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1510" y="334" width="250" height="214" rx="10" fill="#fdecec" stroke="#c0504d" stroke-width="1.6"/>
+<text x="1524" y="359" font-size="15" font-weight="bold" fill="#8f2d2a" text-anchor="start">Risk engine</text>
+<text x="1524" y="378" font-size="12" font-weight="normal" fill="#6b7280" text-anchor="start">fixed · no variant changes it</text>
+<text x="1524" y="404" font-size="12" font-weight="normal" fill="#374151" text-anchor="start">• Max. 0.5% loss per trade</text>
+<text x="1524" y="425" font-size="12" font-weight="normal" fill="#374151" text-anchor="start">• 2% daily loss: the bot stops</text>
+<text x="1524" y="446" font-size="12" font-weight="normal" fill="#374151" text-anchor="start">• Max. 3 positions, 25% per stock</text>
+<text x="1524" y="467" font-size="12" font-weight="normal" fill="#374151" text-anchor="start">• Every order has stop and target</text>
+<text x="1524" y="488" font-size="12" font-weight="normal" fill="#374151" text-anchor="start">• No entries after 15:30</text>
+<text x="1524" y="509" font-size="12" font-weight="normal" fill="#374151" text-anchor="start">• Everything closed at 15:55</text>
+<text x="1533" y="530" font-size="12" font-weight="normal" fill="#374151" text-anchor="start">(earlier on short sessions)</text>
+<line x1="1700" y1="246" x2="1700" y2="332" stroke="#6b7280" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<text x="1708" y="290" font-size="11.5" font-weight="normal" fill="#9a5b00" text-anchor="start" font-style="italic">proposes</text>
+<line x1="1572" y1="548" x2="1572" y2="562" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="1698" y1="548" x2="1698" y2="562" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1510" y="564" width="122" height="84" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="1522" y="586" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Alpaca paper</text>
+<text x="1522" y="606" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">the champion</text>
+<text x="1522" y="623" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">trades</text>
+<rect x="1638" y="564" width="122" height="84" rx="8" fill="#ffffff" stroke="#d08a1e" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="1650" y="586" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Shadow</text>
+<text x="1650" y="606" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">challengers, 3D</text>
+<text x="1650" y="623" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">and vetoes</text>
+<rect x="24" y="742" width="1752" height="166" rx="12" fill="#f7f7f8" stroke="#e2e4e8" stroke-width="1.2"/>
+<text x="44" y="768" font-size="13" font-weight="bold" fill="#374151" text-anchor="start">EVALUATION</text>
+<text x="1010" y="768" font-size="13" font-weight="bold" fill="#374151" text-anchor="start">LOG AND DASHBOARD</text>
+<line x1="1572" y1="648" x2="1572" y2="786" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="1698" y1="648" x2="1698" y2="786" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1510" y="788" width="250" height="84" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="1522" y="810" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Log (SQLite)</text>
+<text x="1522" y="830" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">what each slot produced per</text>
+<text x="1522" y="847" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">decision, orders and token cost</text>
+<line x1="1510" y1="830" x2="1472" y2="830" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1250" y="788" width="220" height="84" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="1262" y="810" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Dashboard (Streamlit)</text>
+<text x="1262" y="830" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">champion and challengers, agent</text>
+<text x="1262" y="847" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">messages, P&amp;L and kill switch</text>
+<line x1="1212" y1="830" x2="1248" y2="830" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1010" y="788" width="200" height="84" rx="8" fill="#fdf1df" stroke="#d08a1e" stroke-width="1.2"/>
+<text x="1022" y="810" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Daily summary</text>
+<text x="1022" y="830" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">Fast model, at the close:</text>
+<text x="1022" y="847" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">trades, vetoes and outcomes</text>
+<rect x="56" y="786" width="150" height="64" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="68" y="808" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Pre-registration</text>
+<text x="68" y="828" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">hypothesis, threshold</text>
+<line x1="206" y1="818" x2="234" y2="818" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="236" y="786" width="190" height="64" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="248" y="808" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Backtest with costs</text>
+<text x="248" y="828" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">years of bars, one change</text>
+<line x1="426" y1="818" x2="454" y2="818" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="456" y="786" width="180" height="64" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="468" y="808" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Beats the champion?</text>
+<text x="468" y="828" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">with confidence interval</text>
+<line x1="636" y1="818" x2="664" y2="818" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="666" y="786" width="150" height="64" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="678" y="808" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">Shadow challenger</text>
+<text x="678" y="828" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">in paper</text>
+<line x1="816" y1="818" x2="844" y2="818" stroke="#6b7280" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="846" y="786" width="130" height="64" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+<text x="858" y="808" font-size="13" font-weight="bold" fill="#1f2937" text-anchor="start">New champion</text>
+<text x="858" y="828" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">trades in paper</text>
+<text x="56" y="876" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">Always against buy-and-hold SPY and random entries · last 6 months locked until the end</text>
+<text x="56" y="894" font-size="11.5" font-weight="normal" fill="#4b5563" text-anchor="start">LLM variants go forward only (paper) · Sharpe deflated by number of trials · one engine, three modes: backtest, replay, live</text>
+<rect x="40" y="934" width="28" height="18" rx="4" fill="#f1f3f5" stroke="#adb5bd" stroke-width="1.2"/>
+<text x="76" y="948" font-size="12.5" font-weight="normal" fill="#374151" text-anchor="start">Base (V0)</text>
+<rect x="153" y="934" width="28" height="18" rx="4" fill="#e8f1fc" stroke="#4a7fc1" stroke-width="1.2"/>
+<text x="189" y="948" font-size="12.5" font-weight="normal" fill="#374151" text-anchor="start">Code variant, no tokens</text>
+<rect x="364" y="934" width="28" height="18" rx="4" fill="#fdf1df" stroke="#d08a1e" stroke-width="1.2"/>
+<text x="400" y="948" font-size="12.5" font-weight="normal" fill="#374151" text-anchor="start">LLM variant, uses tokens</text>
+<rect x="582" y="934" width="28" height="18" rx="4" fill="#ffffff" stroke="#d08a1e" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="618" y="948" font-size="12.5" font-weight="normal" fill="#374151" text-anchor="start">Shadow only</text>
+<text x="709" y="948" font-size="12.5" font-weight="normal" fill="#374151" text-anchor="start">★ what most sets the project apart</text>
+<text x="1760" y="948" font-size="12" font-weight="normal" fill="#9ca3af" text-anchor="end">Design · December 18, 2026</text>
+</svg>
