@@ -9,7 +9,6 @@ Read `docs/technical-design.md` before designing anything, and `DECISIONS.md` fo
 uv sync                                    # add --group agents for the LLM libraries
 uv run pytest
 uv run ruff check . && uv run ruff format .
-uv run python docs/gen_architecture.py     # regenerates docs/architecture.svg; a test checks it is current
 ```
 
 ## Rules
@@ -33,5 +32,7 @@ uv run python docs/gen_architecture.py     # regenerates docs/architecture.svg; 
 ## Conventions
 
 - Everything in the repo is in English: docs, code, comments, file names and commits.
-- `BACKLOG.md` and `docs/skills.md` are private local notes. Never commit them or link to them. If `BACKLOG.md` exists, it holds the task list: tick a task only when its "done when" is met.
+- `BACKLOG.md`, `docs/skills.md` and `docs/gen_architecture.py` are private local files. Never commit them or link to them.
+- If `docs/gen_architecture.py` exists, change `docs/architecture.svg` by editing and running it, not by hand.
+- If `BACKLOG.md` exists, it holds the task list: tick a task only when its "done when" is met.
 - Keys live in `.env`. Never print them, including in error messages and URLs.

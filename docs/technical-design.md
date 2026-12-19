@@ -407,8 +407,7 @@ intraday-agent-trading/
 ├── config/                     # trading.yaml (stocks, risk, costs), llm.yaml (provider)
 ├── docs/
 │   ├── technical-design.md
-│   ├── architecture.svg        # full diagram
-│   └── gen_architecture.py     # generates the diagram
+│   └── architecture.svg        # full diagram
 ├── scripts/spikes/             # short scripts that check assumptions
 ├── variants/                   # YAML cards
 ├── src/trading_desk/

@@ -1,7 +1,5 @@
 """Checks on the repository itself."""
 
-import runpy
-import shutil
 import subprocess
 
 import pytest
@@ -21,7 +19,7 @@ def test_no_private_files_are_tracked():
     private = [
         f
         for f in r.stdout.splitlines()
-        if f in {".env", "BACKLOG.md", "docs/skills.md"}
+        if f in {".env", "BACKLOG.md", "docs/skills.md", "docs/gen_architecture.py"}
         or f.startswith(("data/", "mlruns/"))
         or f.endswith((".sqlite", ".pyc"))
     ]
@@ -47,10 +45,3 @@ def test_env_example_lists_every_key_without_values():
     example = dotenv_values(ROOT / ".env.example")
     assert set(example) == {name.upper() for name in Keys.model_fields}
     assert not any(example.values())
-
-
-def test_the_diagram_is_up_to_date(tmp_path):
-    script = shutil.copy(ROOT / "docs/gen_architecture.py", tmp_path)
-    runpy.run_path(str(script))
-    fresh = (tmp_path / "architecture.svg").read_text(encoding="utf-8")
-    assert fresh == (ROOT / "docs/architecture.svg").read_text(encoding="utf-8")
