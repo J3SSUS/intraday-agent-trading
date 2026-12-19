@@ -75,8 +75,16 @@ class Risk(_Strict):
 
 
 class History(_Strict):
+    """The locked period can start earlier, never later: that would release locked data."""
+
     start: date
-    locked_months: int = Field(ge=6)
+    locked_from: date = Field(le=date(2026, 6, 1))
+
+    @model_validator(mode="after")
+    def _dates_in_order(self) -> "History":
+        if self.start >= self.locked_from:
+            raise ValueError("history.start must be before locked_from")
+        return self
 
 
 class Trading(_Strict):

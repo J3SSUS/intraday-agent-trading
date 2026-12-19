@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2",
     "python-dotenv",
     "pyyaml",
+    "requests>=2.34.2",
     "tzdata",
 ]
 

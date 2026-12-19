@@ -280,7 +280,7 @@ flowchart LR
 
 1. The hypothesis and the threshold are written down before testing the variant.
 2. One slot is changed, or one filter added, at a time. Variants that depend on another one are tested as a pair and count as one trial.
-3. The last 6 months of history stay locked until the final evaluation. The code part is evaluated there only once; the LLM part is evaluated on the paper weeks.
+3. The last 6 months of history, fixed as June 1, 2026 onward, stay locked until the final evaluation. The code part is evaluated there only once; the LLM part is evaluated on the paper weeks.
 4. Every metric comes with its confidence interval, and the report states how many variants were tested.
 5. LLM variants are evaluated only on dates after the model's training cutoff, or in paper.
 6. Comparisons are always against buy-and-hold SPY and against random entries under the same rules.

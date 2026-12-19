@@ -35,6 +35,7 @@ def test_the_repo_config_matches_the_design():
         max_loss_per_trade_pct=0.5, max_daily_loss_pct=2.0, max_open_positions=3, max_position_pct=25.0
     )
     assert s.trading.history.start == date(2016, 7, 1)
+    assert s.trading.history.locked_from == date(2026, 6, 1)
     assert s.llm.daily_cap_usd == 0.20
     assert s.llm.monthly_cap_usd == 10
 
@@ -72,6 +73,8 @@ def test_risk_limits_can_be_tightened(trading):
         ("universe", {"base": ["AAPL", "AAPL"]}),
         ("universe", {"base": ["aapl"]}),
         ("universe", {"base": []}),
+        ("history", {"locked_from": date(2026, 6, 2)}),
+        ("history", {"locked_from": date(2016, 7, 1)}),
     ],
 )
 def test_bad_settings_are_rejected(trading, section, change):

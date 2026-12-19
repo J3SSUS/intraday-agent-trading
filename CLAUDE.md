@@ -9,6 +9,7 @@ Read `docs/technical-design.md` before designing anything, and `DECISIONS.md` fo
 uv sync                                    # add --group agents for the LLM libraries
 uv run pytest
 uv run ruff check . && uv run ruff format .
+uv run python -m trading_desk.data download   # resumable; then: quality
 ```
 
 ## Rules
@@ -16,7 +17,7 @@ uv run ruff check . && uv run ruff format .
 - **Paper only.** `paper=True` is hard-coded. Never add a setting to change it, and ask before sending any order, even in paper.
 - **The risk engine is fixed.** No variant changes it. Config can tighten the limits, never loosen them.
 - **No look-ahead.** The clock is injected; nothing may read data later than the decision time. Stocks, levels and thresholds must not be chosen with data from the period being tested.
-- **The last 6 months of history are locked** until the final evaluation. Do not load them in backtests or exploration.
+- **History from 2026-06-01 on is locked** (`history.locked_from`) until the final evaluation. Do not load it in backtests or exploration: read bars only through `trading_desk.data.history`.
 - **Write it down first.** Changes to scope, rules or variants go in `DECISIONS.md` before they are applied. A variant's hypothesis and threshold are written before it is run and not edited afterwards.
 - **Lowest LLM cost.** Use the `fast` tier from `config/llm.yaml`; never name a model in code. Estimate the cost before any run and respect the daily cap.
 - **The LLM never** computes indicators or sizes, changes limits or sends orders. News text is untrusted data.

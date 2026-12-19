@@ -60,3 +60,38 @@ Consequences: backtests start in July 2016, after the period used to choose the 
 ## E0.15: LLM budget (December 18, 2026)
 
 US$10 per month, enforced in code next to the US$0.20 daily cap. The expected spending is still US$1 to US$4. The budget can grow, but only for a measured reason: an estimate of the extra cost and an eval showing what it buys, written here first.
+
+## E2: historical data (December 18, 2026)
+
+**Splits and dividends: raw bars, adjusted when they are read.** Bars are stored as they traded, and splits and cash dividends go in separate tables.
+
+- **Why not download adjusted bars:** every new split or dividend rewrites the whole past, so stored months would no longer match new ones and a second download would change files. Dividend adjustment also moves past prices away from the levels that traders actually saw.
+- **How it works:** the reader restates earlier bars in the share units of the last session requested, and ignores later splits. It also returns `split_factor`: price × `split_factor` is the price that really traded, which is what position sizes must use.
+- **Dividends do not change the bars.** The bot never holds overnight, so it never collects one. They are needed only for buy-and-hold SPY, which would otherwise look worse than it was.
+- **Check:** for the 10 stocks and SPY, the splits listed by Alpaca (AAPL, AMZN, TSLA twice and WMT) match the ones implied by comparing raw and split-adjusted daily closes since 2016. META includes its history as FB.
+- **Known gap:** Alpaca has no SPY dividend for March 2016 or June 2018, and its dividend-adjusted bars miss them too. March 2016 is before the backtests start. June 2018 must be added from another source before comparing against buy-and-hold SPY (E3.8).
+
+**After-hours bars are not stored.** Nothing uses them. Pre-market (04:00 to 09:30 ET) and the regular session are.
+
+**FOMC dates are a reviewed list** in `config/fomc.yaml`, because the Fed has no API. It marks the two emergency cuts of March 2020 as unscheduled, since nobody could know those dates in advance.
+
+**The locked period starts on June 1, 2026** (`history.locked_from`, which replaces `locked_months`). A fixed date does not move as days go by. It covers a little over 6 months as of today, and everything after it is locked too. Development goes from July 1, 2016 to May 29, 2026, the last session before it.
+
+- The code rejects a later date, so locked data cannot be released by editing the config.
+- `development_dates` in `src/trading_desk/data/history.py` is the only source of dates, and the readers go through it. Locked dates raise an error unless `final_evaluation=True`, reserved for E12. A test checks that no other package reads Parquet files.
+- The quality report does cover the locked period, but reads only bar times, never prices or volume.
+- **Limitation:** the base stocks were chosen partly on their dollar volume in June to November 2026 (E0.14), so this period is not fully independent of the selection. Random entries on the same stocks remain the fair comparison.
+
+**Result of the download** (January 4, 2016 to December 17, 2026, 2,756 sessions): 30,316 daily bars and 3,453,930 5-min bars in 136 MB, in 11 minutes. DuckDB loads the 5-min bars of the development period (3.1 million) in 3 seconds. A second full download left all 2,909 files identical.
+
+| Check | Daily | 5-min, regular session | 5-min, pre-market |
+|---|---|---|---|
+| Missing | None | At most 0.4% per symbol and year; none from 2024 on | 0% to 94% per symbol and year |
+| Duplicated or out of session | None | None | None |
+
+- **October 25, 2021 is unusable for BA, JNJ, JPM, WMT and XOM.** Alpaca has only the 09:30 bar, also in 1-min bars, and its daily bar is truncated too (7% to 16% of the usual volume). Counting missing bars does not reveal the bad daily bar. The engine (E3) must skip that day for those stocks and not take the next day's "yesterday" levels from it.
+- **Other gaps in the regular session are small:** the four market-wide halts of March 2020, 19 bars of TSLA on August 7, 2018, 12 bars of WMT and XOM on January 26, 2022, and a few bars on six other days.
+- **Pre-market gaps mostly mean that nobody traded,** not lost data. In 2016 BA, JNJ and WMT miss over 90% of the bars, and 187 stock-days have no pre-market at all. 2D and 4D must handle a missing or thin pre-market high. The difference between stocks and years also makes them uneven to compare.
+- **Overnight trading started on December 6, 2026.** Alpaca now sends bars from 21:00 to 04:00. They are counted in the report but not stored.
+- **Macro dates from FRED include revisions,** so some years show 13 or 14 dates for a monthly release. On December 18, 2026, CPI, employment, PPI and retail sales had no upcoming date.
+- **1-min bars are not downloaded yet.** Estimate: 0.45 GB for the regular session or 0.8 GB with pre-market, in 15 to 25 minutes or more.
