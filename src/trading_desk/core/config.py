@@ -105,6 +105,7 @@ class LLM(_Strict):
     provider: Provider
     models: dict[Provider, dict[Tier, LLMModel]]
     daily_cap_usd: float = Field(gt=0)
+    monthly_cap_usd: float = Field(gt=0)
 
     @model_validator(mode="after")
     def _provider_has_both_tiers(self) -> "LLM":

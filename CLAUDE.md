@@ -22,6 +22,11 @@ uv run ruff check . && uv run ruff format .
 - **The LLM never** computes indicators or sizes, changes limits or sends orders. News text is untrusted data.
 - **Report results honestly,** including "no edge", with confidence intervals and the number of variants tried.
 
+## Way of working
+
+- Checks, downloads and reports (E0, E2): work on them directly, no spec needed.
+- Building the system itself (E3 onwards: engine, risk, variants, execution, agents, dashboard): no code without an approved spec in `specs/`. Only the user can run `/spec` and `/spec-impl`: give them the full command to paste instead of replicating the workflow.
+
 ## Data gotchas
 
 - Alpaca's free plan: 200 requests per minute; SIP data only when at least 16 minutes old; live data is IEX, about 3 to 5% of real volume, so never compare live IEX volume with SIP history.

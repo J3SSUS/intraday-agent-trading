@@ -36,6 +36,7 @@ def test_the_repo_config_matches_the_design():
     )
     assert s.trading.history.start == date(2016, 7, 1)
     assert s.llm.daily_cap_usd == 0.20
+    assert s.llm.monthly_cap_usd == 10
 
 
 @pytest.mark.parametrize(

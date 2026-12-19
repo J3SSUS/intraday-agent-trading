@@ -306,7 +306,7 @@ flowchart LR
 | Made-up figures or sources | The code computes the numbers; cited story ids are checked against the database |
 | Instructions hidden in news | External text is marked as untrusted data and the agent can only return the fixed-format card; injection test set |
 | LLM API failure | The fast loop carries on without new context. It never falls back to another provider automatically, because that would mix two variants in the same measurement |
-| Runaway spending | Daily cap of US$0.20 in code: once reached, no more calls are made and the fast loop carries on. Also, a prepaid balance of US$5 on OpenAI, with auto-recharge off |
+| Runaway spending | Caps of US$0.20 per day and US$10 per month in code: once either is reached, no more calls are made and the fast loop carries on. Also, a prepaid balance of US$5 on OpenAI, with auto-recharge off |
 | Keys | `.env` file kept out of the repo |
 | Trading real money by mistake | `paper=True` hard-coded and checked at startup; kill switch on the dashboard |
 

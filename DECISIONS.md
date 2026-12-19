@@ -56,3 +56,7 @@ Consequences: backtests start in July 2016, after the period used to choose the 
 - **Risk limits live in two places on purpose.** `config/trading.yaml` holds the values, and the code holds the maximums. A config change can tighten a limit, never loosen it.
 - **Paper trading is not a setting.** There is no option to turn it off in the config.
 - **LLM libraries are an optional group** (`uv sync --group agents`), because stages 0 to 2 do not use them.
+
+## E0.15: LLM budget (December 18, 2026)
+
+US$10 per month, enforced in code next to the US$0.20 daily cap. The expected spending is still US$1 to US$4. The budget can grow, but only for a measured reason: an estimate of the extra cost and an eval showing what it buys, written here first.
