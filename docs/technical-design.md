@@ -166,7 +166,7 @@ It does not need to look anything up on its own. The code gathers what is needed
 ```python
 class NewsContext(BaseModel):
     symbol: str
-    catalyst: Literal["earnings", "guidance", "m&a", "analyst", "regulatory", "macro", "none"]
+    catalyst: Literal["earnings", "guidance", "m&a", "analyst", "regulatory", "business", "macro", "none"]
     sentiment: float = Field(ge=-1, le=1)
     impact: Literal["high", "medium", "low"]
     veto: bool
@@ -257,7 +257,7 @@ Each decision stores what every slot produced, so it can be audited. The outcome
 |---|---|---|
 | Bars and paper orders | Alpaca, Basic plan: IEX live; SIP for history and, with a 16-minute delay, for the pre-market | Free |
 | News | Alpaca News API | Free; 200 requests per minute |
-| Macro release dates | FRED, release dates endpoint; FOMC from the Fed calendar | Free |
+| Macro release dates | FRED, release dates endpoint (free key), refreshed daily, with a warning if a release has no upcoming date; FOMC from the Fed calendar | Free |
 | Daily VIX close | Cboe (`VIX_History.csv`), no key | Free |
 | Company earnings | Detected from the news (section 4.1). A calendar remains an optional improvement | — |
 
@@ -461,7 +461,7 @@ The results for the checked items are in [DECISIONS.md](../DECISIONS.md).
 - [ ] Confirm whether Alpaca allows the stop of an open bracket order to be modified (for 4C).
 - [ ] Confirm that news arrives in real time on the free plan. The stream accepts the subscription; no story has been received yet.
 - [x] Check the current OpenAI models and prices.
-- [ ] Get the macro release dates from FRED with a free key.
+- [x] Get the macro release dates from FRED with a free key. The history works; next year's dates may be loaded late.
 - [ ] Choose the 10 base stocks.
 
 ## 14. References

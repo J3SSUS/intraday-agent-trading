@@ -1,5 +1,6 @@
 """Read-only Alpaca requests for the E0 checks. Never prints the keys."""
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -16,9 +17,24 @@ _s.headers.update({
 })
 
 
+_lock = threading.Lock()
+_next = 0.0
+
+
+def _pace():
+    """Space requests across threads to stay under the free plan's 200 per minute."""
+    global _next
+    with _lock:
+        now = time.monotonic()
+        wait = max(0.0, _next - now)
+        _next = now + wait + 60 / 190
+    time.sleep(wait)
+
+
 def get(url, **params):
     """Return (json, headers). Retries only when the rate limit is reached."""
     for _ in range(5):
+        _pace()
         r = _s.get(url, params=params, timeout=30)
         if r.status_code != 429:
             break

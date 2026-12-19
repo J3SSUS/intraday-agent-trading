@@ -1,0 +1,11 @@
+# To switch provider, change this line and set its key in .env.
+provider: openai            # openai | anthropic
+
+# Prices in US$ per million tokens, checked in December 2026 (OpenAI) and November 2026 (Anthropic).
+models:
+  openai:
+    fast:   {model: gpt-6-luna, input: 0.10, output: 0.50, options: {reasoning_effort: low}}
+    strong: {model: gpt-6.2-sol, input: 2.00, output: 10.00}
+  anthropic:
+    fast:   {model: claude-haiku-5-5, input: 0.10, output: 0.50}
+    strong: {model: claude-sonnet-5-5, input: 2.00, output: 10.00}

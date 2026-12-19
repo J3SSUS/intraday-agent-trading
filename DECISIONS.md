@@ -17,8 +17,9 @@ E0 is the first block of work: checking the design's assumptions against real da
 | E0.6 Delisted stocks | There are bars for TWTR, ATVI, SIVB and FRC up to the point they stopped trading. SIVB and FRC are not found when looked up in the asset list | Building the 1B universe from the asset list alone would miss some delisted stocks. It must be completed, or the bias declared |
 | E0.7 News | 629 stories in 30 days for 10 stocks (21 per day, 40 at most). All with body and summary. 200 requests per minute. The stream accepted the subscription | Enough for the agent. Still to do: see a story arrive through the stream |
 | E0.9 Calendar | Includes holidays and 13:00 closes for 2026 and 2027 | Used as is |
-| E0.11 VIX and macro | FRED answered the automated CSV download with a 403, and it was not retried. Macro dates have not been tested. Cboe publishes the daily VIX since 1990, with no key | Incomplete |
+| E0.11 VIX and macro | FRED answered the automated CSV download with a 403, and it was not retried. Cboe publishes the daily VIX since 1990, with no key. The FRED API, with a free key, returns the release dates of CPI, employment, PPI, GDP, PCE and retail sales since 2016. On December 18, 2026 it had no 2027 dates for any of them yet | Done. The live bot must refresh the dates daily and log a warning when a release has no upcoming date, instead of assuming there is none |
 | E0.12 day-trader-skill | MIT license, standard library only. The scanner uses Yahoo and the Nasdaq Trader lists; the simulation uses Yahoo (60 days of 5-min bars) | Replace the download with Alpaca. Details below |
+| E0.13 News card | `gpt-6-luna`, 10 real stories (one per stock): 10 of 10 cards valid, with the right story id. Average 488 input and 128 output tokens, 2.3 s, US$0.00011 per story; US$0.0011 in total | At 21 stories per day, about US$0.05 per month. The cards read as reasonable, but this is not an accuracy measurement: the sample had no earnings story and no veto. Only OpenAI was tested |
 
 **E0.12 details** (commit `3d0f4ef`):
 - The scanner looks for opening range breakouts and daily patterns. It filters by minimum price and volume, but **does not compute relative volume**, which is the central idea of 1B: that has to be written.
@@ -27,9 +28,10 @@ E0 is the first block of work: checking the design's assumptions against real da
 ## Decisions (December 18, 2026)
 
 1. **Pre-market from delayed SIP data.** 2D and 4D use SIP pre-market levels, requested at 09:46 ET, with the same source in backtest and live. Consequence: 2D enters from 09:50 instead of 09:35.
-2. **VIX from Cboe** instead of FRED. Macro dates stay on FRED, with a free key still to be tested.
+2. **VIX from Cboe** instead of FRED. Macro dates stay on FRED, with a free key.
 3. **1-minute bars in the simulator only,** to find out whether the stop or the target was touched first.
 4. **Repo name:** `intraday-agent-trading`. The project is still called Trading Desk, and the package `trading_desk`.
 5. **Interchangeable LLM provider, OpenAI first.** The code asks for `fast` or `strong`, and `config/llm.yaml` defines the provider and the model. LangChain's `init_chat_model` replaces the `anthropic` SDK, because it works for both and LangGraph was already in the design. Provider and model are part of the variant: they do not change in the middle of a measurement. The daily summary no longer uses the Batch API.
 6. **Always the lowest possible LLM cost.** Every role uses the cheapest model; a more expensive one has to earn its place in the evals. Daily cap of US$0.20 in code and an initial balance of US$5 on OpenAI.
 7. **The repository is in English:** documents, code, comments and file names.
+8. **New `business` catalyst in the news card,** for contracts, products, partnerships and operations. In E0.13, 5 of 10 stories fell into "none", and some of them were real business news.
