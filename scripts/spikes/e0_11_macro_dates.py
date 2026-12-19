@@ -21,7 +21,7 @@ def fred(path, **params):
         r = requests.get(f"https://api.stlouisfed.org/fred/{path}", timeout=30,
                          params={**params, "api_key": KEY, "file_type": "json"})
     except requests.RequestException as e:
-        raise SystemExit(f"Connection error: {type(e).__name__}")  # the full message would include the key
+        raise SystemExit(f"Connection error: {type(e).__name__}") from None  # the full message would include the key
     if not r.ok:
         raise SystemExit(f"HTTP {r.status_code}: {r.text[:200].replace(KEY, '***')}")
     return r.json()

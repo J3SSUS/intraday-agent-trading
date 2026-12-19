@@ -1,8 +1,7 @@
 """E0.13: send 10 real stories to the `fast` model and measure cards, tokens and cost.
 
 The provider comes from config/llm.yaml. Stops if the spending reaches MAX_USD.
-Usage: uv run --no-project --python 3.12 --with langchain --with langchain-openai --with langchain-anthropic \
-    --with pyyaml --with python-dotenv --with requests scripts/spikes/e0_13_news_card.py
+Usage: uv run --group agents scripts/spikes/e0_13_news_card.py
 """
 import html
 import json
@@ -12,10 +11,9 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
+from _alpaca import DATA, get
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel, Field
-
-from _alpaca import DATA, get
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_USD = 0.02

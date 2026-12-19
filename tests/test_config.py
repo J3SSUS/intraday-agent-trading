@@ -1,0 +1,125 @@
+import copy
+from datetime import date, time
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from trading_desk.core.config import LLM, ROOT, Keys, Risk, Trading, load_keys, load_settings
+
+KEY_NAMES = [name.upper() for name in Keys.model_fields]
+
+
+@pytest.fixture
+def trading():
+    return yaml.safe_load((ROOT / "config/trading.yaml").read_text())
+
+
+@pytest.fixture
+def llm():
+    return yaml.safe_load((ROOT / "config/llm.yaml").read_text())
+
+
+@pytest.fixture
+def no_keys(monkeypatch):
+    for name in KEY_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_the_repo_config_matches_the_design():
+    s = load_settings()
+    assert len(s.trading.universe.base) == 10
+    assert s.trading.market.last_entry == time(15, 30)
+    assert s.trading.market.flat_by == time(15, 55)
+    assert s.trading.risk == Risk(
+        max_loss_per_trade_pct=0.5, max_daily_loss_pct=2.0, max_open_positions=3, max_position_pct=25.0
+    )
+    assert s.trading.history.start == date(2016, 7, 1)
+    assert s.llm.daily_cap_usd == 0.20
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("max_loss_per_trade_pct", 0.51),
+        ("max_daily_loss_pct", 2.1),
+        ("max_open_positions", 4),
+        ("max_position_pct", 26),
+        ("max_loss_per_trade_pct", 0),
+        ("max_loss_per_trade_pct", float("nan")),
+    ],
+)
+def test_risk_limits_cannot_be_loosened(trading, name, value):
+    trading["risk"][name] = value
+    with pytest.raises(ValidationError, match=name):
+        Trading.model_validate(trading)
+
+
+def test_risk_limits_can_be_tightened(trading):
+    trading["risk"]["max_loss_per_trade_pct"] = 0.25
+    assert Trading.model_validate(trading).risk.max_loss_per_trade_pct == 0.25
+
+
+@pytest.mark.parametrize(
+    ("section", "change"),
+    [
+        ("risk", {"max_daily_los_pct": 1}),
+        ("market", {"last_entry": "15:45"}),
+        ("market", {"flat_by": "15:59"}),
+        ("market", {"flat_by": "15:00"}),
+        ("market", {"timezone": "America/New_Yrok"}),
+        ("universe", {"base": ["AAPL", "AAPL"]}),
+        ("universe", {"base": ["aapl"]}),
+        ("universe", {"base": []}),
+    ],
+)
+def test_bad_settings_are_rejected(trading, section, change):
+    trading[section].update(change)
+    with pytest.raises((ValidationError, KeyError)):
+        Trading.model_validate(trading)
+
+
+def test_settings_are_immutable():
+    with pytest.raises(ValidationError):
+        load_settings().trading.risk.max_open_positions = 1
+
+
+def test_switching_provider_takes_one_line(llm):
+    switched = copy.deepcopy(llm)
+    switched["provider"] = "anthropic"
+    assert LLM.model_validate(llm).get("fast").model.startswith("gpt-")
+    assert LLM.model_validate(switched).get("fast").model.startswith("claude-")
+
+
+def test_the_selected_provider_needs_both_tiers(llm):
+    del llm["models"]["openai"]["strong"]
+    with pytest.raises(ValidationError, match="strong"):
+        LLM.model_validate(llm)
+
+
+def test_cost_uses_prices_per_million_tokens(llm):
+    fast = LLM.model_validate(llm).get("fast")
+    assert fast.cost(1_000_000, 0) == pytest.approx(fast.input)
+    assert fast.cost(488, 128) == pytest.approx(0.0001128)
+
+
+def test_keys_come_from_the_file_and_the_environment_wins(tmp_path, monkeypatch, no_keys):
+    env = tmp_path / ".env"
+    env.write_text("OPENAI_API_KEY=from-file\nFRED_API_KEY=from-file\nANTHROPIC_API_KEY=\n")
+    monkeypatch.setenv("FRED_API_KEY", "from-environment")
+    keys = load_keys(env)
+    assert keys.require("openai_api_key") == "from-file"
+    assert keys.require("fred_api_key") == "from-environment"
+    assert keys.anthropic_api_key is None
+
+
+def test_a_missing_key_names_the_variable(tmp_path, no_keys):
+    with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
+        load_keys(tmp_path / ".env").require("openai_api_key")
+
+
+def test_keys_are_never_printed(tmp_path, no_keys):
+    env = tmp_path / ".env"
+    env.write_text("OPENAI_API_KEY=very-secret\n")
+    keys = load_keys(env)
+    assert "very-secret" not in f"{keys} {keys!r} {keys.model_dump_json()}"

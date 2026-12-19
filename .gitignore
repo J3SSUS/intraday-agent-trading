@@ -1,12 +1,15 @@
 # Local keys and data
 .env
-data/
-mlruns/
+/data/
+/mlruns/
 *.sqlite
 
 # Python
 __pycache__/
 .venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
 
 # Personal notes
 BACKLOG.md

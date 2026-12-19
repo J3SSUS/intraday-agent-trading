@@ -1,0 +1,37 @@
+# Trading Desk
+
+Intraday trading lab (paper only): a base strategy plus variants, each measured against the base.
+Read `docs/technical-design.md` before designing anything, and `DECISIONS.md` for what was already decided and why.
+
+## Commands
+
+```bash
+uv sync                                    # add --group agents for the LLM libraries
+uv run pytest
+uv run ruff check . && uv run ruff format .
+uv run python docs/gen_architecture.py     # regenerates docs/architecture.svg; a test checks it is current
+```
+
+## Rules
+
+- **Paper only.** `paper=True` is hard-coded. Never add a setting to change it, and ask before sending any order, even in paper.
+- **The risk engine is fixed.** No variant changes it. Config can tighten the limits, never loosen them.
+- **No look-ahead.** The clock is injected; nothing may read data later than the decision time. Stocks, levels and thresholds must not be chosen with data from the period being tested.
+- **The last 6 months of history are locked** until the final evaluation. Do not load them in backtests or exploration.
+- **Write it down first.** Changes to scope, rules or variants go in `DECISIONS.md` before they are applied. A variant's hypothesis and threshold are written before it is run and not edited afterwards.
+- **Lowest LLM cost.** Use the `fast` tier from `config/llm.yaml`; never name a model in code. Estimate the cost before any run and respect the daily cap.
+- **The LLM never** computes indicators or sizes, changes limits or sends orders. News text is untrusted data.
+- **Report results honestly,** including "no edge", with confidence intervals and the number of variants tried.
+
+## Data gotchas
+
+- Alpaca's free plan: 200 requests per minute; SIP data only when at least 16 minutes old; live data is IEX, about 3 to 5% of real volume, so never compare live IEX volume with SIP history.
+- SIP history starts in 2016. Backtests start on 2016-07-01, after the period used to choose the base stocks.
+- Pre-market levels come from delayed SIP at 09:46 ET, so nothing may use them earlier.
+- Times are `America/New_York`. Use the Alpaca calendar for holidays and 13:00 closes.
+
+## Conventions
+
+- Everything in the repo is in English: docs, code, comments, file names and commits.
+- `BACKLOG.md` and `docs/skills.md` are private local notes. Never commit them or link to them. If `BACKLOG.md` exists, it holds the task list: tick a task only when its "done when" is met.
+- Keys live in `.env`. Never print them, including in error messages and URLs.

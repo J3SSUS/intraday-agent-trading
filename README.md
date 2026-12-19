@@ -173,6 +173,19 @@ It is not fixed in advance: if the debate between agents does not beat a single 
 
 Python, pandas, DuckDB, Parquet and SQLite, Alpaca (paper, bars and news), an OpenAI or Claude LLM, interchangeable through configuration (LangChain, plus LangGraph for the multi-agent variant), LightGBM, local MLflow, APScheduler, Streamlit, pytest and GitHub Actions. Everything runs on a Mac; the only expense is the LLM API.
 
+## Getting started
+
+Requires [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync                # Python 3.12 and the dependencies
+cp .env.example .env   # then fill in your keys
+uv run pytest
+uv run scripts/spikes/e0_01_account.py   # checks the Alpaca paper account
+```
+
+The tests need no keys.
+
 ## References
 
 - [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill): scanner and simulation; starting point for variants 1B and 5B.

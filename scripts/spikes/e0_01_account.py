@@ -1,6 +1,6 @@
 """E0.1: confirm that the keys in .env belong to an Alpaca paper account.
 
-Usage: uv run --no-project --python 3.12 --with alpaca-py --with python-dotenv scripts/spikes/e0_01_account.py
+Usage: uv run scripts/spikes/e0_01_account.py
 Never prints the keys.
 """
 import os
@@ -24,7 +24,7 @@ client = TradingClient(key, secret, paper=True)
 try:
     account = client.get_account()
 except APIError as e:
-    raise SystemExit(f"Alpaca paper rejected the keys: {e}")
+    raise SystemExit(f"Alpaca paper rejected the keys: {e}") from None
 
 print(f"Paper connection: OK · status: {account.status.value}")
 print(f"Cash: {account.cash} {account.currency} · equity: {account.equity}")

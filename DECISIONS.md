@@ -35,3 +35,24 @@ E0 is the first block of work: checking the design's assumptions against real da
 6. **Always the lowest possible LLM cost.** Every role uses the cheapest model; a more expensive one has to earn its place in the evals. Daily cap of US$0.20 in code and an initial balance of US$5 on OpenAI.
 7. **The repository is in English:** documents, code, comments and file names.
 8. **New `business` catalyst in the news card,** for contracts, products, partnerships and operations. In E0.13, 5 of 10 stories fell into "none", and some of them were real business news.
+
+## E0.14: the 10 base stocks (approved December 18, 2026)
+
+**The list:** AAPL, MSFT, META, AMZN, TSLA, JPM, JNJ, XOM, BA and WMT.
+
+Ranking by today's dollar volume alone would favor stocks already known to have done well: MU, NVDA and AMD are among the leaders now, but ranked 107, 89 and 549 in early 2016. The rule used instead:
+
+1. Dollar volume rank measured in January to June 2016. Still in the top 100 in June to November 2026.
+2. A price of at least US$50 in March 2016, so that a one-cent tick is at most 0.02%, the simulated slippage. This leaves out BAC and GE.
+3. About one news story per day or more, so the news agent has something to read. This leaves out GOOGL (no stories returned) and PG.
+4. The highest 2016 rank in each of 8 sectors, plus the next two by 2016 rank regardless of sector (MSFT and TSLA).
+
+Data quality is not a limiting factor: in the sampled months, SIP coverage is 99.2% or more (the low is March 2020, when the whole market was halted), and IEX coverage in October and November 2026 is 99.7% or more for the 10 stocks.
+
+Consequences: backtests start in July 2016, after the period used to choose the stocks. Some bias remains, because the stocks had to be still listed and liquid in 2026; random entries on the same stocks are the fair comparison. Half of the list is large technology-related companies that tend to move together.
+
+## E1: repository setup (December 18, 2026)
+
+- **Risk limits live in two places on purpose.** `config/trading.yaml` holds the values, and the code holds the maximums. A config change can tighten a limit, never loosen it.
+- **Paper trading is not a setting.** There is no option to turn it off in the config.
+- **LLM libraries are an optional group** (`uv sync --group agents`), because stages 0 to 2 do not use them.

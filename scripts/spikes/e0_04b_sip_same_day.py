@@ -2,11 +2,11 @@
 
 Run on a market day, between 04:30 and 20:00 ET.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from _alpaca import bars
 
-now = datetime.now(timezone.utc)
+now = datetime.now(UTC)
 print("Now (UTC):", f"{now:%Y-%m-%d %H:%M}")
 for minutes in (0, 5, 10, 14, 16, 20, 30):
     end = now - timedelta(minutes=minutes)

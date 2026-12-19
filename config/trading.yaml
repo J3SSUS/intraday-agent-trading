@@ -1,0 +1,26 @@
+# Shared by every variant. The risk limits can be tightened here but not loosened:
+# src/trading_desk/core/config.py rejects anything above the design's maximums.
+
+universe:
+  base: [AAPL, MSFT, META, AMZN, TSLA, JPM, JNJ, XOM, BA, WMT]
+
+market:
+  timezone: America/New_York
+  bar_minutes: 5
+  last_entry: "15:30"
+  flat_by: "15:55"
+  short_session_flat_minutes_before_close: 5
+
+costs:
+  slippage_pct_per_side: 0.02
+  commission: 0.0
+
+risk:
+  max_loss_per_trade_pct: 0.5
+  max_daily_loss_pct: 2.0
+  max_open_positions: 3
+  max_position_pct: 25.0
+
+history:
+  start: 2016-07-01          # after the period used to choose the base stocks
+  locked_months: 6           # not touched until the final evaluation

@@ -121,7 +121,7 @@ slots:
 | 5 Filters (list) | None | 5B original day-trader-skill simulation · 5C improved simulation · 5D ML model · 5E trend confirmation · 5F market filter (SPY bearish or high volatility) |
 | 6 Sizing | Fixed 0.5% risk | 6B probability-based sizing, capped (requires 5B, 5C or 5D) |
 
-The risk engine is not a slot: it is fixed and no variant can change it.
+The risk engine is not a slot: it is fixed and no variant can change it. `config/trading.yaml` can tighten its limits, but the loader rejects anything looser than the design's maximums.
 
 **Stackable filters.** Slot 5 comes after the exit, so each filter evaluates the complete trade (entry, stop and target). It takes a list, and the trade must pass every filter. Adding a filter counts as a single change against the champion. Probability filters (5B, 5C, 5D) let the signal through only if its probability exceeds the trade's break-even point: 1 ÷ (1 + R), plus costs; with a 2R target, one third. They also make that probability available to the sizing slot.
 
@@ -171,7 +171,7 @@ class NewsContext(BaseModel):
     impact: Literal["high", "medium", "low"]
     veto: bool
     reason: str = Field(max_length=300)
-    source_ids: list[str]        # ids of the stories used; the code checks that they exist
+    source_ids: list[str]  # ids of the stories used; the code checks that they exist
 ```
 
 The veto is decided by a rule in code based on the card (for example, high impact and negative sentiment, or earnings today). This makes it possible to measure how well the LLM classifies separately from how good the rule is.
@@ -395,14 +395,16 @@ Python, agents, multi-agent systems, LangGraph, structured outputs, LLM evaluati
 
 ## 11. Repository structure
 
-Target structure; the folders are created as each stage is built.
+The packages exist; most are still empty and are filled in as each stage is built.
 
 ```
 intraday-agent-trading/
 ├── README.md
+├── CLAUDE.md                   # rules and commands for Claude Code
 ├── DECISIONS.md                # decisions and check results
-├── pyproject.toml
-├── config/                     # settings, including the LLM provider
+├── pyproject.toml              # dependencies; exact versions in uv.lock
+├── .env.example                # the keys to fill in
+├── config/                     # trading.yaml (stocks, risk, costs), llm.yaml (provider)
 ├── docs/
 │   ├── technical-design.md
 │   ├── architecture.svg        # full diagram
@@ -462,7 +464,7 @@ The results for the checked items are in [DECISIONS.md](../DECISIONS.md).
 - [ ] Confirm that news arrives in real time on the free plan. The stream accepts the subscription; no story has been received yet.
 - [x] Check the current OpenAI models and prices.
 - [x] Get the macro release dates from FRED with a free key. The history works; next year's dates may be loaded late.
-- [ ] Choose the 10 base stocks.
+- [x] Choose the 10 base stocks.
 
 ## 14. References
 
