@@ -370,7 +370,7 @@ Estimate for 21 market days per month, all on `fast`. **These are sizing assumpt
 | ML | LightGBM, scikit-learn | Model 5D and calibration |
 | Experiments | Local MLflow (file-based, no server) | Many backtest runs with parameters and metrics to compare |
 | Dashboard | Streamlit | Decisions, agent messages, P&L, metrics and kill switch |
-| CI | GitHub Actions | Tests on every push; evals only when prompts change |
+| CI | GitHub Actions | Tests on every push to `main`; evals only when prompts change |
 
 Docker, Postgres, FastAPI, Langfuse, RAG and MCP stay out: they do not solve any problem the project has today. If one comes up (for example, the multi-agent setup becomes hard to debug without traces), the tool is added then and the reason is written down.
 
