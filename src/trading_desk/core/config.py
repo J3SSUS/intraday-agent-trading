@@ -57,6 +57,10 @@ class Market(_Strict):
             raise ValueError("last_entry must be after 09:30 and no later than 15:30")
         if not self.last_entry < self.flat_by <= time(15, 55):
             raise ValueError("flat_by must be after last_entry and no later than 15:55")
+        # On an early close, the last entry keeps its distance to the close (core/session.py).
+        entry_minutes = 16 * 60 - (self.last_entry.hour * 60 + self.last_entry.minute)
+        if self.short_session_flat_minutes_before_close >= entry_minutes:
+            raise ValueError("short_session_flat_minutes_before_close must leave flat_by after last_entry")
         return self
 
 
