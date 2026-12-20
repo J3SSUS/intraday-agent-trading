@@ -1,0 +1,81 @@
+# Reviewed by hand, for the 1B universe. See DECISIONS.md, E2.6.
+# Alpaca's current names say whether a symbol is a fund. These are the cases they miss.
+
+# Stocks whose name or exchange looks like a fund's.
+stocks: [CBOE, IVZ, IVR, DJCO, TREX]
+
+# Not stocks, and without a usable name today.
+not_stocks:
+  # ETFs and ETNs
+  - AMJ
+  - ARKB
+  - CIU
+  - CSJ
+  - DGAZ
+  - DUST
+  - DWTI
+  - ESGB
+  - FNGA
+  - FNGU
+  - ITE
+  - JNK
+  - NZUS
+  - RSX
+  - SDOW
+  - SH
+  - SOF
+  - SPLG
+  - TVIX
+  - UGAZ
+  - UWTI
+  - VXX
+  - VXXB
+  - XIV
+  # ETFs that traded on and off, with one very large month
+  - ACLO
+  - ACSG
+  - CARK
+  - DLUX
+  - GGUS
+  - GVUS
+  - IQSM
+  - KOKU
+  - PCI
+  - SECR
+  - CLRG
+  - HQGO
+  - PCRB
+  - PLDR
+  # Preferred, warrants and when-issued
+  - AVGOP
+  - DWACW
+  - GEHCV
+  - TSNU
+  - VSNTV
+  # Exchange test symbols
+  - CBO
+  - CBX
+  - IBO
+  - IGZ
+  - ZVZZT
+  - ZWZZT
+  - ZXZZT
+
+# Alpaca's split list, checked against prices from April 2016 to May 2026.
+not_splits:           # spin-offs, a merger and a rights issue listed as splits
+  - [DB, 2017-03-21]
+  - [TGNA, 2017-06-01]
+  - [EQT, 2018-11-13]
+  - [NVS, 2019-04-09]
+  - [IR, 2020-03-02]
+  - [UTX, 2020-04-03]
+missing_splits:       # new shares per old share
+  - [UA, 2016-04-08, 2.0]
+  - [WCN, 2016-06-01, 0.4815]
+  - [BTI, 2017-02-14, 2.0]
+  - [DWDP, 2019-06-03, 0.333333]
+  - [AZN, 2026-02-02, 0.5]
+
+# Symbols for which Alpaca joins an unrelated older company: first day of the current one.
+first_days:
+  - [LINE, 2024-07-25]

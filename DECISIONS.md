@@ -95,3 +95,35 @@ US$10 per month, enforced in code next to the US$0.20 daily cap. The expected sp
 - **Overnight trading started on December 6, 2026.** Alpaca now sends bars from 21:00 to 04:00. They are counted in the report but not stored.
 - **Macro dates from FRED include revisions,** so some years show 13 or 14 dates for a monthly release. On December 18, 2026, CPI, employment, PPI and retail sales had no upcoming date.
 - **1-min bars are not downloaded yet.** Estimate: 0.45 GB for the regular session or 0.8 GB with pre-market, in 15 to 25 minutes or more.
+
+## E2.6: the 1B universe (December 18, 2026)
+
+**Two steps instead of daily bars for every stock.** First, monthly bars of every symbol, which give each month's dollar volume (average price × volume) and so the 500 stocks of the following month. Then, daily bars only for the stocks that were ever in the 500.
+
+**Symbols come from what traded at the time, not from today's asset list.** Alpaca's list lacks TWTR, ATVI, SIVB, FRC, SBNY and VMW, and some symbols were reused (FB is another security today). FINRA's daily short volume files list every symbol traded each day, from August 1, 2018 on: each month uses the files of its first session and of the next month's. Earlier files are not available, so for January 2016 to July 2018 every combination of one to four letters is looked up in Alpaca on five dates, six months apart, which finds the companies that later disappeared. Longer symbols and share classes come from Alpaca's asset lists and the first FINRA file. Every request says which date its symbols belong to (`asof`).
+
+**How the 500 are chosen** (written before building the lists):
+
+- The list of a month is the 500 stocks with the highest dollar volume in the previous month. Nothing from the month itself is used. Lists go from July 2016 on.
+- **Only stocks:** funds, ETNs, preferred shares, warrants, when-issued shares and exchange test symbols are left out. SPACs stay: they trade as common shares. Alpaca's names identify most of them; `config/universe_review.yaml` holds the reviewed exceptions.
+- **A stock must have traded on the last day of the previous month,** under the symbol it had that day. Without this rule, 111 entries in ten years were companies already bought or renamed (MRKT in August 2016, FB instead of META in July 2022), which nobody could have bought under that symbol.
+- **A reused symbol is not given its current name.** ULTI was Ultimate Software and is now an ETF. A name counts only for the last uninterrupted run of months in which the symbol traded; earlier runs count as stocks unless the reviewed list says otherwise.
+- **Daily bars** are stored per list: the month itself plus the three months before it (about 60 sessions, enough for the 50-day average and the ATR), under the symbol each company had when it was chosen. This replaces "daily bars of every stock that was ever in the 500": it avoids joining companies that shared a symbol and follows a company through a change of name.
+
+**Result** (December 18, 2026): 126 lists of 500 stocks, July 2016 to December 2026, with 5.27 million daily bars in 181 MB. 1,825 different stocks go through the lists of the development period, and 385 of their symbols are no longer in Alpaca's asset list. A second run left all 497 files identical. `load_universe` gives only what was known before the open of a day, and refuses the locked period.
+
+- **Company records:** Alpaca sometimes gives a company a new record in mid-month (BABA, LMT), which cuts its bars. They are joined only if they continue on the next session at a similar price: in July 2020, CZR went from one company to another overnight.
+- **Alpaca's split list has errors.** Checked against prices from April 2016 to May 2026, six entries were not splits (spin-offs of NVS, TGNA, UTX and EQT, the IR merger, a DB rights issue) and five were missing (UA, WCN, BTI, DWDP, AZN). They are corrected in `config/universe_review.yaml`. Splits in the locked period were not checked against prices.
+- **Spin-offs and special dividends are not adjusted.** On those days (WYN, DPS, IAC, BHVN, DD and others) the previous day's levels mean nothing. 1B must skip a stock on the day of such a gap.
+- **28 entries never trade in their month** and others stop during it, because the company was bought or failed. This is correct: it was not known when the list was made. They use a place in the 500.
+- **204 of 59,500 entries have fewer than 50 earlier sessions,** mostly recent listings. Indicators that need more must leave them out.
+- **Remaining survivorship bias:** small. Before August 2018, a company with a five-letter symbol or a share class that disappeared and is missing from Alpaca's lists would not be found.
+- **1B will also need 5-min bars of these stocks.** Rough estimate: 7 hours and 4 to 6 GB. To be decided in E4.
+
+## Exception to the fixed risk limits: variant 6B (December 19, 2026)
+
+**Variant 6B alone may risk up to 0.75% of the account per trade.** Everything else stays at 0.5%. This is an exception to "no variant changes the risk engine", decided by the user to keep the value in the original design. The alternative, capping 6B at 0.5%, was recommended and rejected.
+
+- **Fixed in the risk engine's code,** not in the config or the variant's card. It applies only to `prob_scaled` sizing with a probability from a filter (5B, 5C or 5D). Without a probability, the entry is rejected.
+- **The config can only tighten it.** The limit is 1.5 times `max_loss_per_trade_pct`, never above 0.75%.
+- **The other limits do not change for 6B:** 25% of the account per position, three positions and 2% daily loss.

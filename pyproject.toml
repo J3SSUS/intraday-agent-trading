@@ -43,4 +43,4 @@ select = ["E", "F", "I", "UP", "B"]
 "scripts/spikes/*" = ["E501"]
 
 [tool.ruff.format]
-exclude = ["scripts/spikes/*", "docs/*"]
+exclude = ["scripts/spikes/*", "docs/*", "specs/*"]
