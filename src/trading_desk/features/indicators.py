@@ -72,7 +72,7 @@ def atr(daily: pd.DataFrame, sessions: Sequence[date], n: int = 14) -> pd.DataFr
     daily = _daily(daily)
     previous_close = daily["close"].shift()
     true_range = daily["high"].combine(previous_close, max) - daily["low"].combine(previous_close, min)
-    value = _wilder(true_range.where(previous_close.notna()), n)
+    value = _smoothed(true_range.where(previous_close.notna()), n, alpha=1 / n)
     return _before_open(daily, value.rename(f"atr{n}"), sessions)
 
 
@@ -82,13 +82,50 @@ def sma(daily: pd.DataFrame, sessions: Sequence[date], n: int = 50) -> pd.DataFr
     return _before_open(daily, daily["close"].rolling(n).mean().rename(f"sma{n}"), sessions)
 
 
-def _wilder(values: pd.Series, n: int) -> pd.Series:
-    """Wilder's average: the plain mean of the first n values, then 1/n of weight for each new one."""
+def ema_15m(bars: pd.DataFrame, n: int = 20) -> pd.DataFrame:
+    """Exponential average of the last 15-min closes, at the end of each 15-min bar.
+
+    It continues from the previous day. A 5-min bar with no trades is left out: the 15-min bar closes
+    at its last known price, and is skipped if it has none.
+    """
+    regular = _regular(bars)
+    start = regular["ts"].dt.floor("15min").rename("start")
+    closes = regular.groupby(start, as_index=False).agg(session=("session", "last"), close=("close", "last"))
+    return pd.DataFrame(
+        {
+            "session": closes["session"],
+            "usable_from": closes["start"] + pd.Timedelta(minutes=15),
+            f"ema{n}_15m": _smoothed(closes["close"], n, alpha=2 / (n + 1)),
+        }
+    )
+
+
+def rsi_5m(bars: pd.DataFrame, n: int = 14) -> pd.DataFrame:
+    """Wilder's RSI at the end of each 5-min bar: 100 if the price only went up, 0 if it only fell.
+
+    It continues from the previous day, so the overnight gap counts as one more change.
+    """
+    regular = _regular(bars)
+    change = regular["close"].diff()
+    gain = _smoothed(change.clip(lower=0), n, alpha=1 / n)
+    loss = _smoothed(-change.clip(upper=0), n, alpha=1 / n)
+    moved = gain + loss
+    return pd.DataFrame(
+        {
+            "session": regular["session"],
+            "usable_from": regular["ts"] + BAR,
+            f"rsi{n}_5m": 100 * gain / moved.where(moved > 0),
+        }
+    )
+
+
+def _smoothed(values: pd.Series, n: int, alpha: float) -> pd.Series:
+    """The plain mean of the first n values, and then `alpha` of weight for each new one."""
     known = values.dropna()
     seeded = known.where(known.reset_index(drop=True).index.to_numpy() >= n)
     if len(known) >= n:
         seeded.iloc[n - 1] = known.iloc[:n].mean()
-    return seeded.ewm(alpha=1 / n, adjust=False).mean().reindex(values.index)
+    return seeded.ewm(alpha=alpha, adjust=False).mean().reindex(values.index)
 
 
 def _before_open(daily: pd.DataFrame, value: pd.Series, sessions: Sequence[date]) -> pd.DataFrame:

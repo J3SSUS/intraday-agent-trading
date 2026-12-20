@@ -5,7 +5,15 @@ from datetime import date, time
 import pandas as pd
 import pytest
 
-from trading_desk.features.indicators import atr, opening_range, sma, vwap, without_bad_sessions
+from trading_desk.features.indicators import (
+    atr,
+    ema_15m,
+    opening_range,
+    rsi_5m,
+    sma,
+    vwap,
+    without_bad_sessions,
+)
 
 TZ = "America/New_York"
 DAY = "2024-12-02"
@@ -206,3 +214,71 @@ def test_no_earlier_days_means_no_value():
 def test_daily_indicators_reject_5_min_bars():
     with pytest.raises(ValueError, match="daily bars"):
         atr(frame(bar(f"{DAY} 09:30")), [date(2024, 12, 2)])
+
+
+def closes(*prices, start=f"{DAY} 09:30", minutes=5):
+    times = pd.date_range(start, periods=len(prices), freq=f"{minutes}min")
+    return frame(*[bar(t.strftime("%Y-%m-%d %H:%M"), price=p) for t, p in zip(times, prices, strict=True)])
+
+
+def test_ema_uses_the_close_of_each_15_min_bar():
+    bars = closes(1, 1, 10, 1, 1, 20, 1, 1, 40)
+    out = ema_15m(bars, n=2)
+    assert pd.isna(out["ema2_15m"].iloc[0])
+    # (10 + 20) / 2, then 15 + 2/3 * (40 - 15)
+    assert out["ema2_15m"].iloc[1:].tolist() == pytest.approx([15, 15 + 50 / 3])
+    assert out["usable_from"].tolist() == [at("09:45"), at("10:00"), at("10:15")]
+
+
+def test_ema20_needs_20_bars_and_continues_the_next_day():
+    first_day = closes(*[100] * 19, minutes=15)
+    next_day = closes(121, 142, start="2024-12-03 09:30", minutes=15)
+    out = ema_15m(pd.concat([first_day, next_day]))
+    assert out["ema20_15m"].iloc[:19].isna().all()
+    # (19 * 100 + 121) / 20 = 101.05, then 2/21 of the way to 142
+    assert out["ema20_15m"].iloc[19:].tolist() == pytest.approx([101.05, 101.05 + 40.95 * 2 / 21])
+    assert out["usable_from"].iloc[19] == at("09:45", "2024-12-03")
+
+
+def test_ema_with_missing_bars():
+    bars = closes(1, 1, 10, 1, 1, 20, 1, 1, 40)
+    without_last = ema_15m(bars.drop(index=5), n=1)
+    assert without_last["ema1_15m"].tolist() == [10, 1, 40]
+    assert without_last["usable_from"].tolist() == [at("09:45"), at("10:00"), at("10:15")]
+    without_any = ema_15m(bars.drop(index=[3, 4, 5]), n=1)
+    assert without_any["ema1_15m"].tolist() == [10, 40]
+    assert without_any["usable_from"].tolist() == [at("09:45"), at("10:15")]
+
+
+def test_rsi():
+    out = rsi_5m(closes(100, 103, 102, 102, 106), n=2)
+    assert out["rsi2_5m"].iloc[:2].isna().all()
+    # Gains 3 0 0 4 and losses 0 1 0 0: averages 1.5/0.5, 0.75/0.25 and 2.375/0.125
+    assert out["rsi2_5m"].iloc[2:].tolist() == pytest.approx([75, 75, 95])
+    assert out["usable_from"].iloc[2] == at("09:45")
+
+
+def test_rsi14_needs_15_bars_and_continues_the_next_day():
+    first_day = closes(*[100 + i % 2 for i in range(14)])  # 7 rises and 6 falls of 1
+    next_day = closes(100, 114, start="2024-12-03 09:30")  # the gap down is the 7th fall
+    out = rsi_5m(pd.concat([first_day, next_day]))
+    assert out["rsi14_5m"].iloc[:14].isna().all()
+    # Averages 0.5 and 0.5, then (0.5 * 13 + 14) / 14 and 0.5 * 13 / 14
+    assert out["rsi14_5m"].iloc[14:].tolist() == pytest.approx([50, 100 * 20.5 / 27])
+    assert out["usable_from"].iloc[14] == at("09:35", "2024-12-03")
+
+
+def test_rsi_limits():
+    assert rsi_5m(closes(1, 2, 3), n=2)["rsi2_5m"].iloc[-1] == 100
+    assert rsi_5m(closes(3, 2, 1), n=2)["rsi2_5m"].iloc[-1] == 0
+    assert pd.isna(rsi_5m(closes(1, 1, 1), n=2)["rsi2_5m"].iloc[-1])  # no moves to compare
+
+
+@pytest.mark.parametrize("indicator", [ema_15m, rsi_5m])
+def test_continuous_indicators_ignore_the_premarket_and_bad_sessions(indicator):
+    days = ["2024-12-02", "2024-12-03", "2024-12-04"]
+    parts = [closes(*[100 + i % 3 for i in range(78)], start=f"{d} 09:30") for d in days]
+    expected = indicator(pd.concat([parts[0], parts[2]]))
+    noise = closes(500, 1, start="2024-12-04 09:20")
+    bars = without_bad_sessions(pd.concat([*parts, noise]), {("AAPL", date(2024, 12, 3))})
+    pd.testing.assert_frame_equal(indicator(bars), expected)
