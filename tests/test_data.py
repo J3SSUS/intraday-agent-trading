@@ -377,3 +377,19 @@ def test_macro_dates_are_stored_and_missing_upcoming_dates_reported(tmp_path):
     assert dates["date"].min() == date(2024, 1, 5)
     missing = macro.events_without_upcoming_date(dates, date(2024, 12, 1))
     assert missing == ["employment", "gdp", "pce", "ppi", "retail_sales"]
+
+
+def test_one_minute_bars_keep_only_the_regular_session(tmp_path, calendar):
+    write_if_changed(calendar, tmp_path / "calendar.parquet")
+    bars = {"1Min": [b for d in DAYS for b in full_day(d, minutes=1)]}
+    bars["1Min"] = [b for b in bars["1Min"] if b["t"] != bar("2024-11-27 10:07")["t"]]
+    assert download(FakeAlpaca(bars), tmp_path, calendar, "1min") == 2
+    stored = pd.concat(pd.read_parquet(p) for p in sorted((tmp_path / "bars" / "1min").rglob("*.parquet")))
+    assert set(stored["period"]) == {"regular"}
+    per_day = stored.groupby("session").size()
+    assert per_day[date(2024, 11, 26)] == 390
+    assert per_day[date(2024, 11, 29)] == 210  # closes at 13:00
+    totals, gaps = check_bars(tmp_path, calendar, ["AAPL"], "1min", NOW)
+    assert totals[["missing", "duplicated", "out_of_session"]].sum().tolist() == [1, 0, 0]
+    assert gaps["session"].tolist() == [pd.Timestamp("2024-11-27")]
+    assert download(FakeAlpaca(bars), tmp_path, calendar, "1min") == 0  # nothing left to request

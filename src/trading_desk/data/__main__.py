@@ -1,6 +1,7 @@
 """Download and check the historical data. Running it again only requests what is missing.
 
 uv run python -m trading_desk.data download
+uv run python -m trading_desk.data minutes     # 1-min bars of the base stocks, for the simulator
 uv run python -m trading_desk.data quality
 uv run python -m trading_desk.data universe    # the 500 stocks of each month, for variant 1B
 """
@@ -52,12 +53,35 @@ def download(args: argparse.Namespace, now: datetime) -> None:
     print("Changed:", {name: value for name, value in changed.items() if value} or "nothing")
 
 
+def download_minutes(args: argparse.Namespace, now: datetime) -> None:
+    files = download_bars(
+        alpaca_client(),
+        args.root,
+        load_calendar(args.root),
+        without_benchmark(args.symbols),
+        "1min",
+        args.since,
+        args.until,
+        now,
+    )
+    print("Files written:", files)
+
+
+def without_benchmark(symbols: list[str]) -> list[str]:
+    """SPY is never traded, so the simulator does not need its 1-min bars."""
+    return [symbol for symbol in symbols if symbol != BENCHMARK]
+
+
 def quality(args: argparse.Namespace, now: datetime) -> None:
     calendar = load_calendar(args.root)
     out = args.root / "quality"
     out.mkdir(exist_ok=True)
-    for timeframe in ("1day", "5min"):
-        totals, gaps = check_bars(args.root, calendar, args.symbols, timeframe, now)
+    for timeframe in ("1day", "5min", "1min"):
+        if not (args.root / "bars" / timeframe).exists():
+            print(f"\n{timeframe}: not downloaded")
+            continue
+        symbols = without_benchmark(args.symbols) if timeframe == "1min" else args.symbols
+        totals, gaps = check_bars(args.root, calendar, symbols, timeframe, now)
         totals.to_csv(out / f"{timeframe}_by_year.csv", index=False)
         gaps.to_csv(out / f"{timeframe}_gaps.csv", index=False)
         print(f"\n{timeframe}: missing bars, % of expected")
@@ -66,7 +90,7 @@ def quality(args: argparse.Namespace, now: datetime) -> None:
             print(part.pivot(index="symbol", columns="year", values="missing_pct").to_string())
         print("\nTotals:", totals[["expected", "missing", "duplicated", "out_of_session"]].sum().to_dict())
         print("Whole sessions missing:", int(gaps["whole_session"].sum()))
-        off = off_calendar_bars(args.root, args.symbols, timeframe)
+        off = off_calendar_bars(args.root, symbols, timeframe)
         print("Sent by Alpaca outside any session, not stored:", int(off["bars"].sum()))
     print(f"\nDetails in {out}")
 
@@ -90,15 +114,19 @@ def build_universe(args: argparse.Namespace, now: datetime) -> None:
 def main() -> None:
     base = list(load_settings().trading.universe.base)
     parser = argparse.ArgumentParser(prog="trading_desk.data", description=__doc__)
-    parser.add_argument("command", choices=["download", "quality", "universe"])
+    parser.add_argument("command", choices=["download", "minutes", "quality", "universe"])
     parser.add_argument("--symbols", nargs="+", default=[*base, BENCHMARK])
     parser.add_argument("--since", default="2016-01", help="first month, YYYY-MM")
     parser.add_argument("--until", default="9999-12", help="last month, YYYY-MM")
     parser.add_argument("--root", type=Path, default=DATA_DIR)
     args = parser.parse_args()
-    {"download": download, "quality": quality, "universe": build_universe}[args.command](
-        args, datetime.now(UTC)
-    )
+    commands = {
+        "download": download,
+        "minutes": download_minutes,
+        "quality": quality,
+        "universe": build_universe,
+    }
+    commands[args.command](args, datetime.now(UTC))
 
 
 if __name__ == "__main__":

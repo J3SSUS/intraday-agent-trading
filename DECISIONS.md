@@ -94,7 +94,7 @@ US$10 per month, enforced in code next to the US$0.20 daily cap. The expected sp
 - **Pre-market gaps mostly mean that nobody traded,** not lost data. In 2016 BA, JNJ and WMT miss over 90% of the bars, and 187 stock-days have no pre-market at all. 2D and 4D must handle a missing or thin pre-market high. The difference between stocks and years also makes them uneven to compare.
 - **Overnight trading started on December 6, 2026.** Alpaca now sends bars from 21:00 to 04:00. They are counted in the report but not stored.
 - **Macro dates from FRED include revisions,** so some years show 13 or 14 dates for a monthly release. On December 18, 2026, CPI, employment, PPI and retail sales had no upcoming date.
-- **1-min bars are not downloaded yet.** Estimate: 0.45 GB for the regular session or 0.8 GB with pre-market, in 15 to 25 minutes or more.
+- **1-min bars were downloaded later** (December 20, 2026, below). Estimate at this point: 0.45 GB for the regular session or 0.8 GB with pre-market, in 15 to 25 minutes or more.
 
 ## E2.6: the 1B universe (December 18, 2026)
 
@@ -151,3 +151,15 @@ The view was walked every 5 minutes, from 09:35 to the time when everything is c
 - It was added before any strategy result was seen, because of the data and not of its effect on a result.
 - **1B must review this day for its own stocks:** the error affected most of the NYSE, not only these five.
 - Source: the SEC settlement with the NYSE (https://www.sec.gov/files/litigation/admin/2026/34-104934.pdf) and press reports of January 2023.
+
+## E2: 1-min bars (December 20, 2026)
+
+**Only the 10 base stocks, and only the regular session.** The simulator is their only user: they say whether the stop or the target was touched first inside a 5-min bar. Every position opens after 09:30 and is closed the same day, so the pre-market is not needed, and SPY is never traded. They do not change any signal or indicator.
+
+They have their own command, `uv run python -m trading_desk.data minutes`, because they take longer than the rest of the download.
+
+**Result** (January 4, 2016 to December 18, 2026): 10,706,787 bars in 363 MB, in 9 minutes.
+
+- **They match the 5-min bars exactly.** Over the development period, the 1.93 million regular-session 5-min bars were rebuilt from the 1-min ones: the same bars exist, with the same open, high, low, close and volume.
+- **Missing:** 0.06% of the minutes, at most 0.7% per stock and year. None are duplicated or out of session. A third are from October 25, 2021, already unusable. The rest are mostly the halts of March 2020, the gaps known from the 5-min bars, and minutes in which nobody traded.
+- **The simulator must not read a missing minute as lost data:** inside a 5-min bar that exists, it only means that there was no trade.
