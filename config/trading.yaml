@@ -23,4 +23,4 @@ risk:
 
 history:
   start: 2016-07-01          # after the period used to choose the base stocks
-  locked_months: 6           # not touched until the final evaluation
+  locked_from: 2026-06-01    # from here on, not touched until the final evaluation

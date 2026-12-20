@@ -1,0 +1,124 @@
+"""The only way to read stored history. It refuses the locked period."""
+
+from datetime import date, timedelta
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+
+from trading_desk.core.config import History
+from trading_desk.data.bars import Timeframe
+from trading_desk.data.corporate_actions import adjust_for_splits
+from trading_desk.data.market_calendar import TZ, load_calendar, trading_sessions
+
+
+class LockedPeriodError(RuntimeError):
+    """Someone asked for dates reserved for the final evaluation."""
+
+
+def development_dates(
+    calendar: pd.DataFrame,
+    history: History,
+    start: date | None = None,
+    end: date | None = None,
+    *,
+    final_evaluation: bool = False,
+) -> list[date]:
+    """Trading sessions from `start` to `end`, both included. By default, the whole development period.
+
+    Asking for a date on or after `history.locked_from` is an error, not a shorter list, unless
+    `final_evaluation` is set. Only the final evaluation (E12) may set it.
+    """
+    start = start or history.start
+    end = end or history.locked_from - timedelta(days=1)
+    if start > end:
+        raise ValueError(f"start {start} is after end {end}")
+    if start < history.start:
+        raise ValueError(f"backtests start on {history.start}: use warmup_sessions to read earlier bars")
+    if end >= history.locked_from and not final_evaluation:
+        raise LockedPeriodError(
+            f"{end} is locked: data from {history.locked_from} on is for the final evaluation"
+        )
+    sessions = trading_sessions(calendar)["session"]
+    return sessions[(sessions >= start) & (sessions <= end)].tolist()
+
+
+def load_bars(
+    root: Path,
+    history: History,
+    symbols: list[str],
+    timeframe: Timeframe,
+    start: date | None = None,
+    end: date | None = None,
+    *,
+    warmup_sessions: int = 0,
+    final_evaluation: bool = False,
+) -> pd.DataFrame:
+    """Bars in New York time, in the share units of the last session requested.
+
+    `warmup_sessions` adds earlier sessions, for indicators that need previous days.
+    """
+    calendar = load_calendar(root)
+    dates = development_dates(calendar, history, start, end, final_evaluation=final_evaluation)
+    if not dates:
+        raise ValueError("no trading sessions in that range")
+    earlier = trading_sessions(calendar)["session"]
+    earlier = earlier[earlier < dates[0]].tolist()
+    if warmup_sessions > len(earlier):
+        raise ValueError(f"only {len(earlier)} sessions are stored before {dates[0]}")
+    first = earlier[-warmup_sessions] if warmup_sessions else dates[0]
+    with duckdb.connect() as db:
+        db.execute(f"SET TimeZone = '{TZ}'")
+        bars = db.execute(
+            """
+            SELECT symbol, * EXCLUDE (symbol, month)
+            FROM read_parquet(?, hive_partitioning = true, hive_types_autocast = false)
+            WHERE symbol IN (SELECT unnest(?)) AND session BETWEEN ? AND ?
+              AND month BETWEEN ? AND ?
+            ORDER BY symbol, ts
+            """,
+            [
+                str(root / "bars" / timeframe / "*" / "*" / "bars.parquet"),
+                symbols,
+                first,
+                dates[-1],
+                f"{first:%Y-%m}",
+                f"{dates[-1]:%Y-%m}",
+            ],
+        ).df()
+    bars["session"] = pd.to_datetime(bars["session"]).dt.date
+    missing = set(symbols) - set(bars["symbol"])
+    if missing:
+        raise ValueError(f"no bars stored for {sorted(missing)}")
+    return adjust_for_splits(bars, pd.read_parquet(root / "splits.parquet"), as_of=dates[-1])
+
+
+def load_vix(
+    root: Path,
+    history: History,
+    start: date | None = None,
+    end: date | None = None,
+    *,
+    final_evaluation: bool = False,
+) -> pd.DataFrame:
+    """Daily VIX. A day's close is only known after that day: a decision must use the previous row."""
+    dates = development_dates(load_calendar(root), history, start, end, final_evaluation=final_evaluation)
+    vix = pd.read_parquet(root / "vix.parquet")
+    return vix[vix["date"].isin(dates)].reset_index(drop=True)
+
+
+def load_universe(
+    root: Path, history: History, day: date, *, final_evaluation: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """What 1B knows before the open of `day`: the month's 500 stocks and their earlier daily bars.
+
+    The bars are in the share units of `day`, and stop at the session before it.
+    """
+    development_dates(load_calendar(root), history, day, day, final_evaluation=final_evaluation)
+    folder, month = root / "universe", f"{day:%Y-%m}"
+    lists = pd.read_parquet(folder / "lists.parquet", filters=[("month", "==", month)])
+    if lists.empty:
+        raise ValueError(f"there is no list for {month}")
+    bars = pd.read_parquet(folder / "daily" / f"{month}.parquet")
+    bars = bars[bars["session"] < day].reset_index(drop=True)
+    return lists, adjust_for_splits(bars, pd.read_parquet(folder / "splits.parquet"), as_of=day)

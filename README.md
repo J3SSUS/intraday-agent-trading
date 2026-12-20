@@ -128,7 +128,7 @@ Testing many variants on the same data makes it easy to find one that "wins" by 
 
 1. **Pre-registration card.** Before testing a variant, its hypothesis, metric and acceptance threshold are written down (`variants/*.yaml`). They do not change after seeing the result.
 2. **One change at a time.** Each variant is compared with the best configuration so far, changing a single slot or adding a single filter. If a variant depends on another one (the card's `requires` field), they are tested together as a pair and count as one trial. The level-based exit (4D) is tested with the base signal and with the key level breakout (2D).
-3. **Locked test data.** The last 6 months of history are not touched until the end. The code part of the final architecture is evaluated there only once; the LLM part is evaluated on the paper weeks.
+3. **Locked test data.** The last 6 months of history, fixed as June 1, 2026 onward, are not touched until the end. The code part of the final architecture is evaluated there only once; the LLM part is evaluated on the paper weeks.
 4. **Multiple-testing adjustment.** The report says how many variants were tested and corrects the metric for it (deflated Sharpe).
 5. **Confidence intervals.** No result is reported without its range; a difference within the range does not count as an improvement.
 6. **LLM variants go forward only.** The model may "remember" the past, so the variants that use one (1C and those in slot 3) are evaluated on periods after its training cutoff or in paper.
@@ -141,7 +141,7 @@ Testing many variants on the same data makes it easy to find one that "wins" by 
 ## Non-negotiable rules
 
 - The risk engine is fixed: no variant changes it.
-- Maximum loss per trade: 0.5% of the account. At a 2% daily loss, the bot stops for the day.
+- Maximum loss per trade: 0.5% of the account, or 0.75% for variant 6B only. At a 2% daily loss, the bot stops for the day.
 - At most 3 open positions and 25% of the account per stock. Every order has a stop and a target.
 - No entries after 15:30. Everything is closed at 15:55, or 5 minutes before the close on short sessions.
 - The LLM does not calculate indicators or sizes, change limits or send orders. In 3D it proposes stop and target prices, and the code validates them.

@@ -1,0 +1,11 @@
+# Sessions whose stored data is unusable, reviewed by hand. On these days the stock does not trade,
+# and every indicator skips the day and uses earlier valid sessions.
+# Write each new entry in DECISIONS.md, and run earlier results again.
+
+- session: 2021-10-25
+  symbols: [BA, JNJ, JPM, WMT, XOM]
+  reason: Alpaca has only the 09:30 bar, and the daily bar is truncated.
+
+- session: 2023-01-24
+  symbols: [BA, JNJ, JPM, WMT, XOM]
+  reason: The NYSE opened without its opening auction, and the first bar has prices from cancelled or abnormal trades.

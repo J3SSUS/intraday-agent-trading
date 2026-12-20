@@ -56,3 +56,98 @@ Consequences: backtests start in July 2016, after the period used to choose the 
 - **Risk limits live in two places on purpose.** `config/trading.yaml` holds the values, and the code holds the maximums. A config change can tighten a limit, never loosen it.
 - **Paper trading is not a setting.** There is no option to turn it off in the config.
 - **LLM libraries are an optional group** (`uv sync --group agents`), because stages 0 to 2 do not use them.
+
+## E0.15: LLM budget (December 18, 2026)
+
+US$10 per month, enforced in code next to the US$0.20 daily cap. The expected spending is still US$1 to US$4. The budget can grow, but only for a measured reason: an estimate of the extra cost and an eval showing what it buys, written here first.
+
+## E2: historical data (December 18, 2026)
+
+**Splits and dividends: raw bars, adjusted when they are read.** Bars are stored as they traded, and splits and cash dividends go in separate tables.
+
+- **Why not download adjusted bars:** every new split or dividend rewrites the whole past, so stored months would no longer match new ones and a second download would change files. Dividend adjustment also moves past prices away from the levels that traders actually saw.
+- **How it works:** the reader restates earlier bars in the share units of the last session requested, and ignores later splits. It also returns `split_factor`: price × `split_factor` is the price that really traded, which is what position sizes must use.
+- **Dividends do not change the bars.** The bot never holds overnight, so it never collects one. They are needed only for buy-and-hold SPY, which would otherwise look worse than it was.
+- **Check:** for the 10 stocks and SPY, the splits listed by Alpaca (AAPL, AMZN, TSLA twice and WMT) match the ones implied by comparing raw and split-adjusted daily closes since 2016. META includes its history as FB.
+- **Known gap:** Alpaca has no SPY dividend for March 2016 or June 2018, and its dividend-adjusted bars miss them too. March 2016 is before the backtests start. June 2018 must be added from another source before comparing against buy-and-hold SPY (E3.8).
+
+**After-hours bars are not stored.** Nothing uses them. Pre-market (04:00 to 09:30 ET) and the regular session are.
+
+**FOMC dates are a reviewed list** in `config/fomc.yaml`, because the Fed has no API. It marks the two emergency cuts of March 2020 as unscheduled, since nobody could know those dates in advance.
+
+**The locked period starts on June 1, 2026** (`history.locked_from`, which replaces `locked_months`). A fixed date does not move as days go by. It covers a little over 6 months as of today, and everything after it is locked too. Development goes from July 1, 2016 to May 29, 2026, the last session before it.
+
+- The code rejects a later date, so locked data cannot be released by editing the config.
+- `development_dates` in `src/trading_desk/data/history.py` is the only source of dates, and the readers go through it. Locked dates raise an error unless `final_evaluation=True`, reserved for E12. A test checks that no other package reads Parquet files.
+- The quality report does cover the locked period, but reads only bar times, never prices or volume.
+- **Limitation:** the base stocks were chosen partly on their dollar volume in June to November 2026 (E0.14), so this period is not fully independent of the selection. Random entries on the same stocks remain the fair comparison.
+
+**Result of the download** (January 4, 2016 to December 17, 2026, 2,756 sessions): 30,316 daily bars and 3,453,930 5-min bars in 136 MB, in 11 minutes. DuckDB loads the 5-min bars of the development period (3.1 million) in 3 seconds. A second full download left all 2,909 files identical.
+
+| Check | Daily | 5-min, regular session | 5-min, pre-market |
+|---|---|---|---|
+| Missing | None | At most 0.4% per symbol and year; none from 2024 on | 0% to 94% per symbol and year |
+| Duplicated or out of session | None | None | None |
+
+- **October 25, 2021 is unusable for BA, JNJ, JPM, WMT and XOM.** Alpaca has only the 09:30 bar, also in 1-min bars, and its daily bar is truncated too (7% to 16% of the usual volume). Counting missing bars does not reveal the bad daily bar. The engine (E3) must skip that day for those stocks and not take the next day's "yesterday" levels from it.
+- **Other gaps in the regular session are small:** the four market-wide halts of March 2020, 19 bars of TSLA on August 7, 2018, 12 bars of WMT and XOM on January 26, 2022, and a few bars on six other days.
+- **Pre-market gaps mostly mean that nobody traded,** not lost data. In 2016 BA, JNJ and WMT miss over 90% of the bars, and 187 stock-days have no pre-market at all. 2D and 4D must handle a missing or thin pre-market high. The difference between stocks and years also makes them uneven to compare.
+- **Overnight trading started on December 6, 2026.** Alpaca now sends bars from 21:00 to 04:00. They are counted in the report but not stored.
+- **Macro dates from FRED include revisions,** so some years show 13 or 14 dates for a monthly release. On December 18, 2026, CPI, employment, PPI and retail sales had no upcoming date.
+- **1-min bars are not downloaded yet.** Estimate: 0.45 GB for the regular session or 0.8 GB with pre-market, in 15 to 25 minutes or more.
+
+## E2.6: the 1B universe (December 18, 2026)
+
+**Two steps instead of daily bars for every stock.** First, monthly bars of every symbol, which give each month's dollar volume (average price × volume) and so the 500 stocks of the following month. Then, daily bars only for the stocks that were ever in the 500.
+
+**Symbols come from what traded at the time, not from today's asset list.** Alpaca's list lacks TWTR, ATVI, SIVB, FRC, SBNY and VMW, and some symbols were reused (FB is another security today). FINRA's daily short volume files list every symbol traded each day, from August 1, 2018 on: each month uses the files of its first session and of the next month's. Earlier files are not available, so for January 2016 to July 2018 every combination of one to four letters is looked up in Alpaca on five dates, six months apart, which finds the companies that later disappeared. Longer symbols and share classes come from Alpaca's asset lists and the first FINRA file. Every request says which date its symbols belong to (`asof`).
+
+**How the 500 are chosen** (written before building the lists):
+
+- The list of a month is the 500 stocks with the highest dollar volume in the previous month. Nothing from the month itself is used. Lists go from July 2016 on.
+- **Only stocks:** funds, ETNs, preferred shares, warrants, when-issued shares and exchange test symbols are left out. SPACs stay: they trade as common shares. Alpaca's names identify most of them; `config/universe_review.yaml` holds the reviewed exceptions.
+- **A stock must have traded on the last day of the previous month,** under the symbol it had that day. Without this rule, 111 entries in ten years were companies already bought or renamed (MRKT in August 2016, FB instead of META in July 2022), which nobody could have bought under that symbol.
+- **A reused symbol is not given its current name.** ULTI was Ultimate Software and is now an ETF. A name counts only for the last uninterrupted run of months in which the symbol traded; earlier runs count as stocks unless the reviewed list says otherwise.
+- **Daily bars** are stored per list: the month itself plus the three months before it (about 60 sessions, enough for the 50-day average and the ATR), under the symbol each company had when it was chosen. This replaces "daily bars of every stock that was ever in the 500": it avoids joining companies that shared a symbol and follows a company through a change of name.
+
+**Result** (December 18, 2026): 126 lists of 500 stocks, July 2016 to December 2026, with 5.27 million daily bars in 181 MB. 1,825 different stocks go through the lists of the development period, and 385 of their symbols are no longer in Alpaca's asset list. A second run left all 497 files identical. `load_universe` gives only what was known before the open of a day, and refuses the locked period.
+
+- **Company records:** Alpaca sometimes gives a company a new record in mid-month (BABA, LMT), which cuts its bars. They are joined only if they continue on the next session at a similar price: in July 2020, CZR went from one company to another overnight.
+- **Alpaca's split list has errors.** Checked against prices from April 2016 to May 2026, six entries were not splits (spin-offs of NVS, TGNA, UTX and EQT, the IR merger, a DB rights issue) and five were missing (UA, WCN, BTI, DWDP, AZN). They are corrected in `config/universe_review.yaml`. Splits in the locked period were not checked against prices.
+- **Spin-offs and special dividends are not adjusted.** On those days (WYN, DPS, IAC, BHVN, DD and others) the previous day's levels mean nothing. 1B must skip a stock on the day of such a gap.
+- **28 entries never trade in their month** and others stop during it, because the company was bought or failed. This is correct: it was not known when the list was made. They use a place in the 500.
+- **204 of 59,500 entries have fewer than 50 earlier sessions,** mostly recent listings. Indicators that need more must leave them out.
+- **Remaining survivorship bias:** small. Before August 2018, a company with a five-letter symbol or a share class that disappeared and is missing from Alpaca's lists would not be found.
+- **1B will also need 5-min bars of these stocks.** Rough estimate: 7 hours and 4 to 6 GB. To be decided in E4.
+
+## Exception to the fixed risk limits: variant 6B (December 19, 2026)
+
+**Variant 6B alone may risk up to 0.75% of the account per trade.** Everything else stays at 0.5%. This is an exception to "no variant changes the risk engine", decided by the user to keep the value in the original design. The alternative, capping 6B at 0.5%, was recommended and rejected.
+
+- **Fixed in the risk engine's code,** not in the config or the variant's card. It applies only to `prob_scaled` sizing with a probability from a filter (5B, 5C or 5D). Without a probability, the entry is rejected.
+- **The config can only tighten it.** The limit is 1.5 times `max_loss_per_trade_pct`, never above 0.75%.
+- **The other limits do not change for 6B:** 25% of the account per position, three positions and 2% daily loss.
+
+## E3: the market view over the development period (December 20, 2026)
+
+The view was walked every 5 minutes, from 09:35 to the time when everything is closed, for the 10 base stocks and SPY: 2,491 sessions (July 1, 2016 to May 29, 2026), 2.1 million points and 35 million values, with the network blocked. The missing values are those of a second run, after January 24, 2023 was added to the unusable sessions (below).
+
+- **Time:** 34 seconds to load the bars and compute everything, and 225 seconds to walk it, reading all 17 values at every point. It peaks at 2.2 GB of memory. A backtest pays the 34 seconds on each run.
+- **No value was visible before its time.**
+- **Missing values,** counted only from the time when each one can exist:
+
+| Value | Missing | Why |
+|---|---|---|
+| `or15_high`, `or15_low`, `or30_high`, `or30_low` | 0.12% | The market-wide halts of March 9, 12 and 16, 2020, for every stock |
+| `premarket_high` | 0.58% | Nobody traded before the open: 63 days of JNJ, 54 of BA, 31 of WMT, 6 of JPM and 5 of XOM |
+| The other 12 | 0% | |
+
+- **Not tradable:** 770 points, five stocks on October 25, 2021 and on January 24, 2023.
+- **A value that is present can still be weak:** a pre-market high may come from a single bar. `premarket_bars` gives the number.
+
+**January 24, 2023 is unusable for BA, JNJ, JPM, WMT and XOM,** the five base stocks listed on the NYSE. A manual error at the exchange made most of its stocks open without their opening auction, and about 4,341 trades in 251 symbols were cancelled. The stored bars still show the effect: the first bar of XOM falls to 99.23 after a previous close of 112.76, and the one of WMT reaches 151.89, when the rest of the day never passed 144.00. The Nasdaq stocks and SPY look normal.
+
+- The reports found name WMT and XOM, not BA, JNJ and JPM. Those three are included because their first bar also has prices far from the rest of the morning.
+- It was added before any strategy result was seen, because of the data and not of its effect on a result.
+- **1B must review this day for its own stocks:** the error affected most of the NYSE, not only these five.
+- Source: the SEC settlement with the NYSE (https://www.sec.gov/files/litigation/admin/2026/34-104934.pdf) and press reports of January 2023.

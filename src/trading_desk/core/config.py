@@ -4,12 +4,21 @@ import os
 import re
 from datetime import date, time
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
 import yaml
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -23,19 +32,21 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
-class Universe(_Strict):
-    base: tuple[str, ...] = Field(min_length=1)
+def _valid_symbols(symbols: tuple[str, ...]) -> tuple[str, ...]:
+    # YAML 1.1 reads an unquoted ON as a boolean, which pydantic already rejects as a string.
+    bad = [s for s in symbols if not re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", s)]
+    if bad:
+        raise ValueError(f"invalid symbols: {bad}")
+    if len(set(symbols)) != len(symbols):
+        raise ValueError("duplicated symbols")
+    return symbols
 
-    @field_validator("base")
-    @classmethod
-    def _valid_symbols(cls, symbols: tuple[str, ...]) -> tuple[str, ...]:
-        # YAML 1.1 reads an unquoted ON as a boolean, which pydantic already rejects as a string.
-        bad = [s for s in symbols if not re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", s)]
-        if bad:
-            raise ValueError(f"invalid symbols: {bad}")
-        if len(set(symbols)) != len(symbols):
-            raise ValueError("duplicated symbols")
-        return symbols
+
+Symbols = Annotated[tuple[str, ...], Field(min_length=1), AfterValidator(_valid_symbols)]
+
+
+class Universe(_Strict):
+    base: Symbols
 
 
 class Market(_Strict):
@@ -57,6 +68,10 @@ class Market(_Strict):
             raise ValueError("last_entry must be after 09:30 and no later than 15:30")
         if not self.last_entry < self.flat_by <= time(15, 55):
             raise ValueError("flat_by must be after last_entry and no later than 15:55")
+        # On an early close, the last entry keeps its distance to the close (core/session.py).
+        entry_minutes = 16 * 60 - (self.last_entry.hour * 60 + self.last_entry.minute)
+        if self.short_session_flat_minutes_before_close >= entry_minutes:
+            raise ValueError("short_session_flat_minutes_before_close must leave flat_by after last_entry")
         return self
 
 
@@ -75,8 +90,16 @@ class Risk(_Strict):
 
 
 class History(_Strict):
+    """The locked period can start earlier, never later: that would release locked data."""
+
     start: date
-    locked_months: int = Field(ge=6)
+    locked_from: date = Field(le=date(2026, 6, 1))
+
+    @model_validator(mode="after")
+    def _dates_in_order(self) -> "History":
+        if self.start >= self.locked_from:
+            raise ValueError("history.start must be before locked_from")
+        return self
 
 
 class Trading(_Strict):
@@ -85,6 +108,21 @@ class Trading(_Strict):
     costs: Costs
     risk: Risk
     history: History
+
+
+class BadSession(_Strict):
+    """A day whose stored data is unusable for some stocks."""
+
+    session: date
+    symbols: Symbols
+    reason: str = Field(min_length=1)
+
+    @field_validator("session")
+    @classmethod
+    def _on_a_weekday(cls, session: date) -> date:
+        if session.weekday() >= 5:
+            raise ValueError(f"{session} is not a weekday")
+        return session
 
 
 Provider = Literal["openai", "anthropic"]
@@ -105,6 +143,7 @@ class LLM(_Strict):
     provider: Provider
     models: dict[Provider, dict[Tier, LLMModel]]
     daily_cap_usd: float = Field(gt=0)
+    monthly_cap_usd: float = Field(gt=0)
 
     @model_validator(mode="after")
     def _provider_has_both_tiers(self) -> "LLM":
@@ -157,3 +196,15 @@ def load_settings(root: Path = ROOT) -> Settings:
         llm=LLM.model_validate(_read_yaml(root / "config" / "llm.yaml")),
         keys=load_keys(root / ".env"),
     )
+
+
+def load_bad_sessions(root: Path = ROOT) -> frozenset[tuple[str, date]]:
+    """The (symbol, session) pairs of config/bad_sessions.yaml."""
+    rows = TypeAdapter(tuple[BadSession, ...]).validate_python(
+        _read_yaml(root / "config" / "bad_sessions.yaml")
+    )
+    pairs = [(symbol, row.session) for row in rows for symbol in row.symbols]
+    repeated = sorted({f"{symbol} {day}" for symbol, day in pairs if pairs.count((symbol, day)) > 1})
+    if repeated:
+        raise ValueError(f"listed more than once in bad_sessions.yaml: {repeated}")
+    return frozenset(pairs)

@@ -121,7 +121,7 @@ slots:
 | 5 Filters (list) | None | 5B original day-trader-skill simulation · 5C improved simulation · 5D ML model · 5E trend confirmation · 5F market filter (SPY bearish or high volatility) |
 | 6 Sizing | Fixed 0.5% risk | 6B probability-based sizing, capped (requires 5B, 5C or 5D) |
 
-The risk engine is not a slot: it is fixed and no variant can change it. `config/trading.yaml` can tighten its limits, but the loader rejects anything looser than the design's maximums.
+The risk engine is not a slot: it is fixed and no variant can change it. Its code has one exception: 6B may risk up to 0.75% per trade, only with a probability from a filter. `config/trading.yaml` can tighten its limits, but the loader rejects anything looser than the design's maximums.
 
 **Stackable filters.** Slot 5 comes after the exit, so each filter evaluates the complete trade (entry, stop and target). It takes a list, and the trade must pass every filter. Adding a filter counts as a single change against the champion. Probability filters (5B, 5C, 5D) let the signal through only if its probability exceeds the trade's break-even point: 1 ÷ (1 + R), plus costs; with a 2R target, one third. They also make that probability available to the sizing slot.
 
@@ -280,7 +280,7 @@ flowchart LR
 
 1. The hypothesis and the threshold are written down before testing the variant.
 2. One slot is changed, or one filter added, at a time. Variants that depend on another one are tested as a pair and count as one trial.
-3. The last 6 months of history stay locked until the final evaluation. The code part is evaluated there only once; the LLM part is evaluated on the paper weeks.
+3. The last 6 months of history, fixed as June 1, 2026 onward, stay locked until the final evaluation. The code part is evaluated there only once; the LLM part is evaluated on the paper weeks.
 4. Every metric comes with its confidence interval, and the report states how many variants were tested.
 5. LLM variants are evaluated only on dates after the model's training cutoff, or in paper.
 6. Comparisons are always against buy-and-hold SPY and against random entries under the same rules.
@@ -306,11 +306,11 @@ flowchart LR
 | Made-up figures or sources | The code computes the numbers; cited story ids are checked against the database |
 | Instructions hidden in news | External text is marked as untrusted data and the agent can only return the fixed-format card; injection test set |
 | LLM API failure | The fast loop carries on without new context. It never falls back to another provider automatically, because that would mix two variants in the same measurement |
-| Runaway spending | Daily cap of US$0.20 in code: once reached, no more calls are made and the fast loop carries on. Also, a prepaid balance of US$5 on OpenAI, with auto-recharge off |
+| Runaway spending | Caps of US$0.20 per day and US$10 per month in code: once either is reached, no more calls are made and the fast loop carries on. Also, a prepaid balance of US$5 on OpenAI, with auto-recharge off |
 | Keys | `.env` file kept out of the repo |
 | Trading real money by mistake | `paper=True` hard-coded and checked at startup; kill switch on the dashboard |
 
-Initial risk rules: maximum loss of 0.5% per trade and 2% per day (the bot stops), at most 3 positions and 25% of the account per stock, every order with a stop and a target, no entries after 15:30 and everything closed at 15:55 (or 5 minutes before the close on short sessions).
+Initial risk rules: maximum loss of 0.5% per trade (0.75% for 6B only) and 2% per day (the bot stops), at most 3 positions and 25% of the account per stock, every order with a stop and a target, no entries after 15:30 and everything closed at 15:55 (or 5 minutes before the close on short sessions).
 
 ## 9. Costs
 

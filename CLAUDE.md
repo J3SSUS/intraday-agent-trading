@@ -9,18 +9,25 @@ Read `docs/technical-design.md` before designing anything, and `DECISIONS.md` fo
 uv sync                                    # add --group agents for the LLM libraries
 uv run pytest
 uv run ruff check . && uv run ruff format .
+uv run python -m trading_desk.data download   # resumable; then: quality
+uv run python -m trading_desk.data universe   # the 500 stocks of each month, for 1B
 ```
 
 ## Rules
 
 - **Paper only.** `paper=True` is hard-coded. Never add a setting to change it, and ask before sending any order, even in paper.
-- **The risk engine is fixed.** No variant changes it. Config can tighten the limits, never loosen them.
+- **The risk engine is fixed.** No variant changes it. Config can tighten the limits, never loosen them. The only exception is in its code: 6B may risk up to 0.75% per trade instead of 0.5%.
 - **No look-ahead.** The clock is injected; nothing may read data later than the decision time. Stocks, levels and thresholds must not be chosen with data from the period being tested.
-- **The last 6 months of history are locked** until the final evaluation. Do not load them in backtests or exploration.
+- **History from 2026-06-01 on is locked** (`history.locked_from`) until the final evaluation. Do not load it in backtests or exploration: read bars only through `trading_desk.data.history`.
 - **Write it down first.** Changes to scope, rules or variants go in `DECISIONS.md` before they are applied. A variant's hypothesis and threshold are written before it is run and not edited afterwards.
 - **Lowest LLM cost.** Use the `fast` tier from `config/llm.yaml`; never name a model in code. Estimate the cost before any run and respect the daily cap.
 - **The LLM never** computes indicators or sizes, changes limits or sends orders. News text is untrusted data.
 - **Report results honestly,** including "no edge", with confidence intervals and the number of variants tried.
+
+## Way of working
+
+- Checks, downloads and reports (E0, E2): work on them directly, no spec needed.
+- Building the system itself (E3 onwards: engine, risk, variants, execution, agents, dashboard): no code without an approved spec in `specs/`. Only the user can run `/spec` and `/spec-impl`: give them the full command to paste instead of replicating the workflow.
 
 ## Data gotchas
 

@@ -1012,6 +1012,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
+    { name = "requests" },
     { name = "tzdata" },
 ]
 
@@ -1038,6 +1039,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
+    { name = "requests", specifier = ">=2.34.2" },
     { name = "tzdata" },
 ]
 

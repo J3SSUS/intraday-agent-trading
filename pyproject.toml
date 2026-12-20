@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2",
     "python-dotenv",
     "pyyaml",
+    "requests>=2.34.2",
     "tzdata",
 ]
 
@@ -42,4 +43,4 @@ select = ["E", "F", "I", "UP", "B"]
 "scripts/spikes/*" = ["E501"]
 
 [tool.ruff.format]
-exclude = ["scripts/spikes/*", "docs/*"]
+exclude = ["scripts/spikes/*", "docs/*", "specs/*"]
