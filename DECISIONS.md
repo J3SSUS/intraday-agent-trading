@@ -163,3 +163,16 @@ They have their own command, `uv run python -m trading_desk.data minutes`, becau
 - **They match the 5-min bars exactly.** Over the development period, the 1.93 million regular-session 5-min bars were rebuilt from the 1-min ones: the same bars exist, with the same open, high, low, close and volume.
 - **Missing:** 0.06% of the minutes, at most 0.7% per stock and year. None are duplicated or out of session. A third are from October 25, 2021, already unusable. The rest are mostly the halts of March 2020, the gaps known from the 5-min bars, and minutes in which nobody traded.
 - **The simulator must not read a missing minute as lost data:** inside a 5-min bar that exists, it only means that there was no trade.
+
+## E3: backtest engine and base V0 (December 20, 2026)
+
+Rules of spec 02 (`specs/02-backtest-engine-v0.md`), written before the code.
+
+- **Signal queue.** When a bar gives more signals than there are free positions, the highest `rel_volume` goes first, then alphabetical order. It is a rule of the engine, the same for every variant, not a field of the card. Random order would add noise to every comparison, and the order of the config list would always favor the same stocks. The `rank` of each signal is saved.
+- **One entry per stock per day, on the first close above the range.** V0's `orb` fires only on the first 5-min close above `or15_high`. If that signal does not become an entry (vetoed, filtered, rejected or cancelled), there is no other chance that day for that stock. Re-entering, or firing again while the close stays above the range, would be a variant with its own hypothesis (`max_entries_per_day` already exists for it).
+- **An entry that opens past its stop or target is cancelled.** The entry is at the open of the next bar; if that open is already below the stop or above the target, nothing is filled and the decision is recorded as `cancelled_gap`. Entering and exiting at once would count trades that a real bracket order would not have made.
+- **A gap through the stop exits at the worse of the stop and the open,** less 0.02% slippage. A stop order fills at the market price, not at its own.
+- **Equity is carried from day to day,** starting from `account.initial_equity` in `config/trading.yaml` (US$100,000). Each day's `day_start_equity` is the previous one plus that day's P&L. Resetting to US$100,000 every day would make the drawdown unreal.
+- **Two locks on 6B's probability,** so that no sizing slot can reach the 0.75% limit on its own:
+  1. On load, a card with `prob_scaled` sizing is rejected unless at least one filter provides a probability.
+  2. While running, only the chain writes `EntryProposal.probability`, taken from the filters: the lowest one if several give it. Sizing receives the probability but cannot set it.
