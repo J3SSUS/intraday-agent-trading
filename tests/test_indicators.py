@@ -1,9 +1,11 @@
 """Indicators against values worked out by hand."""
 
+from datetime import date, time
+
 import pandas as pd
 import pytest
 
-from trading_desk.features.indicators import opening_range, vwap
+from trading_desk.features.indicators import atr, opening_range, sma, vwap, without_bad_sessions
 
 TZ = "America/New_York"
 DAY = "2024-12-02"
@@ -118,3 +120,89 @@ def test_vwap_without_volume_has_no_value():
 def test_bars_of_two_stocks_are_rejected(indicator):
     with pytest.raises(ValueError, match="one stock"):
         indicator(frame(bar(f"{DAY} 09:30"), bar(f"{DAY} 09:30", symbol="MSFT")))
+
+
+def daily(*rows, symbol="AAPL", start="2021-10-01"):
+    """One (high, low, close) per weekday."""
+    days = pd.bdate_range(start, periods=len(rows))
+    return pd.DataFrame(
+        [
+            {"symbol": symbol, "session": d.date(), "period": "day", "high": h, "low": lo, "close": c}
+            for d, (h, lo, c) in zip(days, rows, strict=True)
+        ]
+    )
+
+
+def following(bars):
+    """The weekday after the last bar."""
+    return (pd.Timestamp(bars["session"].iloc[-1]) + pd.offsets.BDay()).date()
+
+
+def test_atr_with_every_kind_of_true_range():
+    bars = daily(
+        (50, 10, 100),  # only its close counts
+        (103, 101, 102),  # gap up: 103 - 100 = 3
+        (104, 99, 100),  # widest inside the day: 104 - 99 = 5
+        (97, 96, 96),  # gap down: 100 - 96 = 4
+        (106, 96, 100),  # 10
+    )
+    out = atr(bars, [*bars["session"], following(bars)], n=3)
+    assert out["atr3"].iloc[:4].isna().all()
+    # (3 + 5 + 4) / 3, then (4 * 2 + 10) / 3
+    assert out["atr3"].iloc[4:].tolist() == pytest.approx([4, 6])
+
+
+def test_atr14_needs_15_days():
+    steady = [(101, 99, 100)] * 15
+    bars = daily(*steady, (116, 100, 100))
+    out = atr(bars, [*bars["session"], following(bars)])
+    assert out["atr14"].iloc[:15].isna().all()
+    assert out["atr14"].iloc[15:].tolist() == pytest.approx([2, 3])  # then (2 * 13 + 16) / 14
+
+
+def test_sma50_needs_50_days():
+    bars = daily(*[(c, c, c) for c in range(1, 52)])
+    out = sma(bars, [*bars["session"], following(bars)])
+    assert out["sma50"].iloc[:50].isna().all()
+    assert out["sma50"].iloc[50:].tolist() == pytest.approx([25.5, 26.5])
+
+
+def test_daily_indicators_use_only_earlier_days():
+    bars = daily(*[(101, 99, 100)] * 20)
+    today = bars["session"].iloc[-1]
+    changed = bars.copy()
+    changed.loc[changed["session"] == today, ["high", "low", "close"]] = [900, 1, 500]
+    for indicator in (atr, lambda b, s: sma(b, s, n=5)):
+        with_today = indicator(bars, [today])
+        pd.testing.assert_frame_equal(with_today, indicator(changed, [today]))
+        pd.testing.assert_frame_equal(with_today, indicator(bars.iloc[:-1], [today]))
+        assert with_today["usable_from"].iloc[0] == pd.Timestamp.combine(today, time(4)).tz_localize(TZ)
+
+
+def test_a_bad_session_is_skipped():
+    # 2021-10-25 is the 17th weekday of the month. Its range and close would move both indicators.
+    good, bad = [(101, 99, 100)] * 16, (900, 1, 500)
+    bars = daily(*good, bad, (103, 99, 101))
+    days = [date(2021, 10, 26), date(2021, 10, 27)]
+    clean = without_bad_sessions(bars, {("AAPL", date(2021, 10, 25)), ("AAPL", date(2021, 10, 1))})
+    assert len(clean) == len(bars) - 2
+    assert atr(clean, days)["atr14"].tolist() == pytest.approx([2, (2 * 13 + 4) / 14])
+    assert sma(clean, days, n=2)["sma2"].tolist() == pytest.approx([100, 100.5])
+
+
+def test_bad_sessions_belong_to_one_stock():
+    bars = pd.concat([daily((2, 1, 1)), daily((2, 1, 1), symbol="BA")])
+    clean = without_bad_sessions(bars, {("BA", date(2021, 10, 1))})
+    assert clean["symbol"].tolist() == ["AAPL"]
+    assert without_bad_sessions(bars.iloc[:0], set()).empty
+
+
+def test_no_earlier_days_means_no_value():
+    bars = daily((2, 1, 1))
+    assert atr(bars, [date(2021, 10, 1)])["atr14"].isna().all()
+    assert sma(bars, [date(2021, 10, 1)], n=1)["sma1"].isna().all()
+
+
+def test_daily_indicators_reject_5_min_bars():
+    with pytest.raises(ValueError, match="daily bars"):
+        atr(frame(bar(f"{DAY} 09:30")), [date(2024, 12, 2)])

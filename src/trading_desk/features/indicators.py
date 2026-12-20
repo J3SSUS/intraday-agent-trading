@@ -2,13 +2,25 @@
 
 Each function returns one row per value, with `session` and `usable_from`: the time from which a
 decision may use it. A value that cannot be computed is NaN, never a partial result.
+
+Bars of unusable sessions are removed first, with `without_bad_sessions`.
 """
+
+from collections.abc import Collection, Sequence
+from datetime import date
 
 import pandas as pd
 
 from trading_desk.core.session import REGULAR_OPEN
+from trading_desk.data.market_calendar import PREMARKET_OPEN, TZ
 
 BAR = pd.Timedelta(minutes=5)
+
+
+def without_bad_sessions(bars: pd.DataFrame, bad_sessions: Collection[tuple[str, date]]) -> pd.DataFrame:
+    """Bars without the (symbol, session) pairs of config/bad_sessions.yaml."""
+    bad = [pair in bad_sessions for pair in zip(bars["symbol"], bars["session"], strict=True)]
+    return bars[~pd.Series(bad, index=bars.index, dtype=bool)].reset_index(drop=True)
 
 
 def opening_range(bars: pd.DataFrame, minutes: int) -> pd.DataFrame:
@@ -52,10 +64,57 @@ def vwap(bars: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def _regular(bars: pd.DataFrame) -> pd.DataFrame:
-    """The regular session's bars, in order."""
+def atr(daily: pd.DataFrame, sessions: Sequence[date], n: int = 14) -> pd.DataFrame:
+    """Wilder's average true range of the earlier days: how much the stock usually moves in a day.
+
+    The first day only gives its close, so it needs n + 1 daily bars.
+    """
+    daily = _daily(daily)
+    previous_close = daily["close"].shift()
+    true_range = daily["high"].combine(previous_close, max) - daily["low"].combine(previous_close, min)
+    value = _wilder(true_range.where(previous_close.notna()), n)
+    return _before_open(daily, value.rename(f"atr{n}"), sessions)
+
+
+def sma(daily: pd.DataFrame, sessions: Sequence[date], n: int = 50) -> pd.DataFrame:
+    """Simple average of the last n daily closes before each session."""
+    daily = _daily(daily)
+    return _before_open(daily, daily["close"].rolling(n).mean().rename(f"sma{n}"), sessions)
+
+
+def _wilder(values: pd.Series, n: int) -> pd.Series:
+    """Wilder's average: the plain mean of the first n values, then 1/n of weight for each new one."""
+    known = values.dropna()
+    seeded = known.where(known.reset_index(drop=True).index.to_numpy() >= n)
+    if len(known) >= n:
+        seeded.iloc[n - 1] = known.iloc[:n].mean()
+    return seeded.ewm(alpha=1 / n, adjust=False).mean().reindex(values.index)
+
+
+def _before_open(daily: pd.DataFrame, value: pd.Series, sessions: Sequence[date]) -> pd.DataFrame:
+    """For each session, the value at the last daily bar before it. The day's own bar is never used."""
+    out = pd.DataFrame({"session": sorted(sessions)})
+    last = daily["session"].searchsorted(out["session"], side="left") - 1
+    out["usable_from"] = pd.to_datetime([f"{day} {PREMARKET_OPEN}" for day in out["session"]]).tz_localize(TZ)
+    out[value.name] = [value.iloc[i] if i >= 0 else float("nan") for i in last]
+    return out
+
+
+def _daily(bars: pd.DataFrame) -> pd.DataFrame:
+    _check_one_stock(bars)
+    if (bars["period"] != "day").any():
+        raise ValueError("this indicator takes daily bars")
+    return bars.sort_values("session").reset_index(drop=True)
+
+
+def _check_one_stock(bars: pd.DataFrame) -> None:
     if bars["symbol"].nunique() > 1:
         raise ValueError("indicators take the bars of one stock at a time")
+
+
+def _regular(bars: pd.DataFrame) -> pd.DataFrame:
+    """The regular session's bars, in order."""
+    _check_one_stock(bars)
     return bars[bars["period"] == "regular"].sort_values("ts").reset_index(drop=True)
 
 
