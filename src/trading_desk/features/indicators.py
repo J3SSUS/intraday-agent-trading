@@ -70,7 +70,7 @@ def atr(daily: pd.DataFrame, sessions: Sequence[date], n: int = 14) -> pd.DataFr
 
     The first day only gives its close, so it needs n + 1 daily bars.
     """
-    daily = _daily(daily)
+    daily = daily_bars(daily)
     previous_close = daily["close"].shift()
     true_range = daily["high"].combine(previous_close, max) - daily["low"].combine(previous_close, min)
     value = _smoothed(true_range.where(previous_close.notna()), n, alpha=1 / n)
@@ -79,7 +79,7 @@ def atr(daily: pd.DataFrame, sessions: Sequence[date], n: int = 14) -> pd.DataFr
 
 def sma(daily: pd.DataFrame, sessions: Sequence[date], n: int = 50) -> pd.DataFrame:
     """Simple average of the last n daily closes before each session."""
-    daily = _daily(daily)
+    daily = daily_bars(daily)
     return before_open(daily, daily["close"].rolling(n).mean().rename(f"sma{n}"), sessions)
 
 
@@ -190,7 +190,7 @@ def _last_before(values: pd.Series, days: Sequence[date], sessions: Sequence[dat
     return [values.iloc[i] if i >= 0 else float("nan") for i in positions]
 
 
-def _daily(bars: pd.DataFrame) -> pd.DataFrame:
+def daily_bars(bars: pd.DataFrame) -> pd.DataFrame:
     check_one_stock(bars)
     if (bars["period"] != "day").any():
         raise ValueError("this indicator takes daily bars")

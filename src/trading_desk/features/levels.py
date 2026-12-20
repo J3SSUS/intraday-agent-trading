@@ -1,4 +1,4 @@
-"""Price levels that many traders watch, from the 5-min bars of one stock.
+"""Price levels that many traders watch, from the bars of one stock.
 
 Same rules as the indicators: one row per session, with `usable_from`, and NaN when there is no value.
 Bars of unusable sessions are removed first, with `without_bad_sessions`.
@@ -10,10 +10,16 @@ from datetime import date
 import pandas as pd
 
 from trading_desk.data.market_calendar import TZ
-from trading_desk.features.indicators import before_open, check_one_stock, regular_bars
+from trading_desk.features.indicators import before_open, check_one_stock, daily_bars, regular_bars
 
 # The last pre-market bar ends at 09:30, and the free plan serves SIP bars 16 minutes later.
 PREMARKET_USABLE_FROM = "09:46"
+
+
+def previous_close(daily: pd.DataFrame, sessions: Sequence[date]) -> pd.DataFrame:
+    """prev_close: the last daily close before each session, the same closes that the SMA averages."""
+    daily = daily_bars(daily)
+    return before_open(daily, daily["close"].rename("prev_close"), sessions)
 
 
 def previous_highs(bars: pd.DataFrame, sessions: Sequence[date]) -> pd.DataFrame:

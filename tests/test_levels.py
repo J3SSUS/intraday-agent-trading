@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from trading_desk.features.indicators import without_bad_sessions
-from trading_desk.features.levels import premarket_high, previous_highs
+from trading_desk.features.levels import premarket_high, previous_close, previous_highs
 
 TZ = "America/New_York"
 
@@ -76,3 +76,26 @@ def test_bars_of_two_stocks_are_rejected(level):
     mixed = pd.concat([bars(WEEK), bars(WEEK, symbol="BA")])
     with pytest.raises(ValueError, match="one stock"):
         level(mixed, [date(2021, 10, 26)])
+
+
+def daily(closes, symbol="AAPL"):
+    days = [date.fromisoformat(d) for d in closes]
+    return pd.DataFrame(
+        {"symbol": symbol, "session": days, "period": "day", "close": [float(c) for c in closes.values()]}
+    )
+
+
+def test_previous_close():
+    closes = daily({"2021-10-21": 100, "2021-10-22": 101, "2021-10-25": 7, "2021-10-26": 103})
+    days = [date(2021, 10, 21), date(2021, 10, 22), date(2021, 10, 26), date(2021, 10, 27)]
+    out = previous_close(closes, days)
+    assert pd.isna(out["prev_close"].iloc[0])
+    assert out["prev_close"].iloc[1:].tolist() == [100, 7, 103]
+    assert out["usable_from"].iloc[2] == pd.Timestamp("2021-10-26 04:00", tz=TZ)
+    clean = without_bad_sessions(closes, {("AAPL", date(2021, 10, 25))})
+    assert previous_close(clean, days)["prev_close"].iloc[1:].tolist() == [100, 101, 103]
+
+
+def test_previous_close_takes_daily_bars():
+    with pytest.raises(ValueError, match="daily bars"):
+        previous_close(bars(WEEK), [date(2021, 10, 26)])

@@ -222,6 +222,7 @@ Each step is one commit, includes its tests, and leaves `uv run pytest` and `uv 
 - **Yes:** a reviewed list of unusable sessions, `config/bad_sessions.yaml`. Every indicator skips them.
 - **No:** detecting bad days automatically. It needs a threshold and could drop days that were real but unusual.
 - **Yes:** `prev_high` and `high_5d` from regular-session 5-min bars, and ATR and SMA from daily bars.
+- **Yes:** `prev_close` from daily bars (decided during step 8). 5E compares it with the SMA(50), which uses the same closes.
 - **Yes:** an empty pre-market gives `None`, and a thin one gives its high with the number of bars. Each variant decides whether to trust it.
 - **No:** a minimum number of pre-market bars for everyone. It would be chosen now, without measuring it.
 - **Yes:** 100 warm-up sessions by default, as a parameter. The 1B universe stores only about 60, so some of its values may be `None`.
