@@ -8,6 +8,7 @@ import pandas as pd
 from trading_desk.core.clock import NEW_YORK
 from trading_desk.core.config import Market
 
+REGULAR_OPEN = time(9, 30)
 REGULAR_CLOSE = time(16)
 
 
