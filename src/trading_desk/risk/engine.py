@@ -21,18 +21,27 @@ class RiskEngine:
     def review(
         self, proposal: EntryProposal, account: AccountState, times: SessionTimes, now: datetime
     ) -> RiskDecision:
-        """Approve or reject an entry. A rejection lists every rule it breaks, not only the first."""
+        """Approve an entry, with fewer shares if it is too large, or reject it.
+
+        The reasons list every rule the request breaks, not only the first.
+        """
         if now.date() != times.session:
             raise ValueError(f"{now} is not in the session of {times.session}")
         reasons = [
+            *([] if proposal.shares >= 1 else ["no_shares"]),
             *_price_problems(proposal),
             *self._timing_problems(proposal, times, now),
             *self._position_problems(proposal, account),
         ]
         if reasons:
             return RiskDecision("rejected", 0, 0.0, tuple(reasons))
-        planned_risk = proposal.shares * self._risk_per_share(proposal)
-        return RiskDecision("approved", proposal.shares, planned_risk, ())
+        limits = self._max_shares(proposal, account)
+        shares = min(proposal.shares, *limits.values())
+        exceeded = tuple(name for name, limit in limits.items() if proposal.shares > limit)
+        if shares == 0:
+            return RiskDecision("rejected", 0, 0.0, exceeded)
+        outcome = "reduced" if exceeded else "approved"
+        return RiskDecision(outcome, shares, shares * self._risk_per_share(proposal), exceeded)
 
     def _timing_problems(self, proposal: EntryProposal, times: SessionTimes, now: datetime) -> list[str]:
         problems = []
@@ -52,11 +61,33 @@ class RiskEngine:
             problems.append("max_open_positions")
         return problems
 
+    def _max_shares(self, proposal: EntryProposal, account: AccountState) -> dict[str, int]:
+        """The most whole shares that each limit allows."""
+        equity = account.day_start_equity
+        cost = proposal.reference_price * (1 + self._slippage) * proposal.split_factor
+        # Entries not filled yet will still take their money.
+        reserved = sum(entry.shares * entry.entry_price for entry in account.pending)
+        return {
+            "max_loss_per_trade_pct": _whole_shares(
+                equity * self._risk.max_loss_per_trade_pct / 100, self._risk_per_share(proposal)
+            ),
+            "max_position_pct": _whole_shares(equity * self._risk.max_position_pct / 100, cost),
+            "cash": _whole_shares(account.cash - reserved, cost),
+        }
+
     def _risk_per_share(self, proposal: EntryProposal) -> float:
         """Real US$ lost per share if the stop is hit, with slippage when buying and when selling."""
         entry = proposal.reference_price * (1 + self._slippage)
         exit_ = proposal.stop * (1 - self._slippage)
         return (entry - exit_) * proposal.split_factor
+
+
+def _whole_shares(budget: float, per_share: float) -> int:
+    """How many shares fit in a budget in US$. Never more, not even by a rounding error."""
+    if budget <= 0:
+        return 0
+    shares = math.floor(budget / per_share)
+    return shares - 1 if shares * per_share > budget else shares
 
 
 def _price_problems(proposal: EntryProposal) -> list[str]:
