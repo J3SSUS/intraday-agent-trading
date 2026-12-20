@@ -5,7 +5,16 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from trading_desk.core.config import LLM, ROOT, Keys, Risk, Trading, load_keys, load_settings
+from trading_desk.core.config import (
+    LLM,
+    ROOT,
+    Keys,
+    Risk,
+    Trading,
+    load_bad_sessions,
+    load_keys,
+    load_settings,
+)
 
 KEY_NAMES = [name.upper() for name in Keys.model_fields]
 
@@ -127,3 +136,49 @@ def test_keys_are_never_printed(tmp_path, no_keys):
     env.write_text("OPENAI_API_KEY=very-secret\n")
     keys = load_keys(env)
     assert "very-secret" not in f"{keys} {keys!r} {keys.model_dump_json()}"
+
+
+def write_bad_sessions(root, text):
+    (root / "config").mkdir(exist_ok=True)
+    (root / "config" / "bad_sessions.yaml").write_text(text)
+    return root
+
+
+def test_the_reviewed_bad_sessions_include_october_25_2021():
+    day = date(2021, 10, 25)
+    bad = load_bad_sessions()
+    assert {symbol for symbol, session in bad if session == day} == {"BA", "JNJ", "JPM", "WMT", "XOM"}
+    assert ("AAPL", day) not in bad
+
+
+def test_an_empty_list_of_bad_sessions_is_allowed(tmp_path):
+    assert load_bad_sessions(write_bad_sessions(tmp_path, "[]")) == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("- {session: 2021-10-25, symbols: [BA]}", "reason"),
+        ("- {session: 2021-10-25, symbols: [BA], reason: ''}", "reason"),
+        ("- {session: 2021-13-45, symbols: [BA], reason: x}", "session|month"),
+        ("- {session: 2021-10-24, symbols: [BA], reason: x}", "not a weekday"),
+        ("- {session: 2021-10-25, symbols: [], reason: x}", "symbols"),
+        ("- {session: 2021-10-25, symbols: [ba], reason: x}", "invalid symbols"),
+        ("- {session: 2021-10-25, symbols: [BA, BA], reason: x}", "duplicated symbols"),
+        ("- {session: 2021-10-25, symbol: BA, reason: x}", "symbol"),
+        ("", "tuple"),
+        (
+            "- {session: 2021-10-25, symbols: [BA], reason: x}\n"
+            "- {session: 2021-10-25, symbols: [BA, XOM], reason: y}",
+            "more than once.*BA 2021-10-25",
+        ),
+    ],
+)
+def test_malformed_bad_sessions_are_rejected(tmp_path, text, error):
+    with pytest.raises(ValueError, match=error):
+        load_bad_sessions(write_bad_sessions(tmp_path, text))
+
+
+def test_a_missing_bad_sessions_file_is_an_error(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        load_bad_sessions(tmp_path)
