@@ -6,13 +6,14 @@ decision may use it. A value that cannot be computed is NaN, never a partial res
 Bars of unusable sessions are removed first, with `without_bad_sessions`.
 """
 
+from bisect import bisect_left
 from collections.abc import Collection, Sequence
 from datetime import date
 
 import pandas as pd
 
 from trading_desk.core.session import REGULAR_OPEN
-from trading_desk.data.market_calendar import PREMARKET_OPEN, TZ
+from trading_desk.data.market_calendar import PREMARKET_OPEN, TZ, trading_sessions
 
 BAR = pd.Timedelta(minutes=5)
 
@@ -119,6 +120,52 @@ def rsi_5m(bars: pd.DataFrame, n: int = 14) -> pd.DataFrame:
     )
 
 
+def relative_volume(
+    bars: pd.DataFrame, calendar: pd.DataFrame, sessions: Sequence[date], n: int = 14
+) -> pd.DataFrame:
+    """Volume since 09:30 divided by its average at the same time of day: 2 means twice the usual.
+
+    The average uses the last n earlier sessions that have bars and were open at that time, so an
+    early close does not count in the afternoon. A missing 5-min bar counts as zero volume, and
+    every 5 minutes of the session get a value: whether a bar came later must not change a past one.
+    """
+    regular = _regular(bars)
+    hours = trading_sessions(calendar).set_index("session")[["open", "close"]]
+    unknown = (set(sessions) | set(regular["session"])) - set(hours.index)
+    if unknown:
+        raise ValueError(f"not in the stored calendar: {sorted(unknown)}")
+    length = (hours["close"] - hours["open"]) // BAR
+    slot = (regular["ts"] - _open_of(regular)) // BAR
+    traded = set(regular["session"])
+    table = (
+        regular.groupby(["session", slot.rename("slot")])["volume"]
+        .sum()
+        .unstack("slot")
+        .reindex(index=sorted(traded | set(sessions)), columns=range(length.max()))
+        .fillna(0.0)
+        .cumsum(axis=1)
+    )
+    targets = sorted(sessions)
+    parts = []
+    for i in table.columns:
+        was_open = table.index[length[table.index] > i]
+        past = table.loc[[day for day in was_open if day in traded], i]
+        today = table.loc[[day for day in targets if length[day] > i], i]
+        usual = _last_before(past.rolling(n).mean(), past.index, today.index)
+        parts.append(
+            pd.DataFrame(
+                {
+                    "session": today.index,
+                    "usable_from": hours["open"][today.index].dt.tz_convert(TZ).to_numpy() + (i + 1) * BAR,
+                    "rel_volume": [
+                        v / u if u > 0 else float("nan") for v, u in zip(today, usual, strict=True)
+                    ],
+                }
+            )
+        )
+    return pd.concat(parts).sort_values("usable_from").reset_index(drop=True)
+
+
 def _smoothed(values: pd.Series, n: int, alpha: float) -> pd.Series:
     """The plain mean of the first n values, and then `alpha` of weight for each new one."""
     known = values.dropna()
@@ -131,10 +178,16 @@ def _smoothed(values: pd.Series, n: int, alpha: float) -> pd.Series:
 def _before_open(daily: pd.DataFrame, value: pd.Series, sessions: Sequence[date]) -> pd.DataFrame:
     """For each session, the value at the last daily bar before it. The day's own bar is never used."""
     out = pd.DataFrame({"session": sorted(sessions)})
-    last = daily["session"].searchsorted(out["session"], side="left") - 1
     out["usable_from"] = pd.to_datetime([f"{day} {PREMARKET_OPEN}" for day in out["session"]]).tz_localize(TZ)
-    out[value.name] = [value.iloc[i] if i >= 0 else float("nan") for i in last]
+    out[value.name] = _last_before(value, daily["session"], out["session"])
     return out
+
+
+def _last_before(values: pd.Series, days: Sequence[date], sessions: Sequence[date]) -> list[float]:
+    """For each session, the value of the last day before it. `days` are the sorted days of `values`."""
+    days = list(days)
+    positions = [bisect_left(days, session) - 1 for session in sessions]
+    return [values.iloc[i] if i >= 0 else float("nan") for i in positions]
 
 
 def _daily(bars: pd.DataFrame) -> pd.DataFrame:

@@ -5,10 +5,12 @@ from datetime import date, time
 import pandas as pd
 import pytest
 
+from trading_desk.data.market_calendar import build_calendar
 from trading_desk.features.indicators import (
     atr,
     ema_15m,
     opening_range,
+    relative_volume,
     rsi_5m,
     sma,
     vwap,
@@ -282,3 +284,104 @@ def test_continuous_indicators_ignore_the_premarket_and_bad_sessions(indicator):
     noise = closes(500, 1, start="2024-12-04 09:20")
     bars = without_bad_sessions(pd.concat([*parts, noise]), {("AAPL", date(2024, 12, 3))})
     pd.testing.assert_frame_equal(indicator(bars), expected)
+
+
+def market_days(count, early=(), start="2024-12-02"):
+    """A calendar of weekdays. `early` are the positions of the days that close at 13:00."""
+    days = [d.date() for d in pd.bdate_range(start, periods=count)]
+    rows = [
+        {"date": f"{d}", "open": "09:30", "close": "13:00" if i in early else "16:00"}
+        for i, d in enumerate(days)
+    ]
+    return days, build_calendar(rows, days[0], days[-1])
+
+
+def volumes(day, **by_time):
+    """Bars of one day: volumes(day, t0930=10, t1300=5)."""
+    return frame(*[bar(f"{day} {t[1:3]}:{t[3:]}", volume=v) for t, v in by_time.items()])
+
+
+def value_at(out, day, text):
+    return out.set_index("usable_from")["rel_volume"][at(text, day)]
+
+
+def test_relative_volume_compares_the_same_time_of_day():
+    days, calendar = market_days(4)
+    bars = pd.concat(
+        [
+            volumes(days[0], t0925=999, t0930=900, t0935=900),  # older than the last two sessions
+            volumes(days[1], t0930=10, t0935=30, t1555=1000),
+            volumes(days[2], t0930=30, t0935=10, t1555=1000),
+            volumes(days[3], t0925=999, t0930=40, t0935=80),
+        ]
+    )
+    out = relative_volume(bars, calendar, [days[3]], n=2)
+    assert value_at(out, days[3], "09:35") == 2  # 40 / 20
+    assert value_at(out, days[3], "09:40") == 3  # 120 / 40
+    assert value_at(out, days[3], "16:00") == pytest.approx(120 / 1040)
+    assert len(out) == 78
+
+
+def test_relative_volume_needs_14_earlier_sessions():
+    days, calendar = market_days(16)
+    bars = pd.concat([volumes(d, t0930=10 if i < 14 else 30) for i, d in enumerate(days)])
+    out = relative_volume(bars, calendar, days)
+    assert out[out["session"] < days[14]]["rel_volume"].isna().all()
+    assert value_at(out, days[14], "09:35") == 3
+    assert value_at(out, days[15], "09:35") == pytest.approx(30 / (160 / 14))
+
+
+def test_early_closes_do_not_count_in_the_afternoon():
+    days, calendar = market_days(4, early=[2])
+    bars = pd.concat(
+        [
+            volumes(days[0], t0930=10, t1300=10),
+            volumes(days[1], t0930=20, t1300=20),
+            volumes(days[2], t0930=60),
+            volumes(days[3], t0930=80, t1300=40),
+        ]
+    )
+    out = relative_volume(bars, calendar, days[2:], n=2)
+    assert value_at(out, days[3], "13:00") == 2  # 80 / mean(20, 60)
+    assert value_at(out, days[3], "13:05") == 4  # 120 / mean(20, 40): the early close is left out
+    early = out[out["session"] == days[2]]
+    assert len(early) == 42
+    assert early["usable_from"].max() == at("13:00", days[2])
+
+
+def test_a_missing_bar_counts_as_zero_volume():
+    days, calendar = market_days(3)
+    bars = pd.concat(
+        [
+            volumes(days[0], t0930=10, t0935=10),
+            volumes(days[1], t0930=10),  # nothing at 09:35
+            volumes(days[2], t0935=30),  # nothing at 09:30
+        ]
+    )
+    out = relative_volume(bars, calendar, [days[2]], n=2)
+    assert value_at(out, days[2], "09:35") == 0
+    assert value_at(out, days[2], "09:40") == 2  # 30 / mean(20, 10)
+    # The same before the first bar of the day arrives.
+    before = relative_volume(bars[bars["session"] != days[2]], calendar, [days[2]], n=2)
+    assert value_at(before, days[2], "09:35") == 0
+
+
+def test_relative_volume_skips_bad_sessions():
+    days, calendar = market_days(4)
+    bars = pd.concat([volumes(d, t0930=v) for d, v in zip(days, (10, 10, 1000, 20), strict=True)])
+    clean = without_bad_sessions(bars, {("AAPL", days[2])})
+    assert value_at(relative_volume(clean, calendar, [days[3]], n=2), days[3], "09:35") == 2
+
+
+def test_relative_volume_without_usual_volume_has_no_value():
+    days, calendar = market_days(2)
+    bars = pd.concat([volumes(days[0], t0935=10), volumes(days[1], t0930=5)])
+    out = relative_volume(bars, calendar, [days[1]], n=1)
+    assert pd.isna(value_at(out, days[1], "09:35"))
+    assert value_at(out, days[1], "09:40") == 0.5
+
+
+def test_relative_volume_rejects_days_outside_the_calendar():
+    days, calendar = market_days(2)
+    with pytest.raises(ValueError, match="calendar"):
+        relative_volume(volumes(days[0], t0930=1), calendar, [date(2030, 1, 2)])
