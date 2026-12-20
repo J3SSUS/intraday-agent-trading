@@ -10,6 +10,7 @@ uv sync                                    # add --group agents for the LLM libr
 uv run pytest
 uv run ruff check . && uv run ruff format .
 uv run python -m trading_desk.data download   # resumable; then: quality
+uv run python -m trading_desk.data universe   # the 500 stocks of each month, for 1B
 ```
 
 ## Rules
