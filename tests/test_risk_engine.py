@@ -199,3 +199,91 @@ def test_the_config_can_tighten_the_size():
     tighter = engine(LIMITS.model_copy(update={"max_position_pct": 5.0}))
     decision = tighter.review(ENTRY, ACCOUNT, TIMES, at("10:00"))
     assert (decision.shares, decision.reasons) == (49, ("max_position_pct",))
+
+
+def holding(symbol, loss_at_stop=500.0, last_price=100.0):
+    """100 shares bought at 100 that lose `loss_at_stop` at the stop, slippage included."""
+    stop = (100 - loss_at_stop / 100) / 0.9998
+    return Position(symbol, 100, 100.0, stop, 120.0, last_price, loss_at_stop, loss_at_stop)
+
+
+# ENTRY risks 203.96 and the day's limit is 2,000.
+@pytest.mark.parametrize(
+    ("changes", "outcome"),
+    [
+        ({"realized_pnl": -1_796.0}, "approved"),
+        ({"realized_pnl": -1_797.0}, "rejected"),
+        ({"realized_pnl": -800.0, "positions": (holding("JPM"), holding("XOM", 490))}, "approved"),
+        ({"realized_pnl": -800.0, "positions": (holding("JPM"), holding("XOM", 500))}, "rejected"),
+        ({"realized_pnl": -800.0, "positions": (holding("JPM"),), "pending": (holding("XOM"),)}, "rejected"),
+        ({"realized_pnl": 300.0, "positions": (holding("JPM", 1_000), holding("XOM", 1_000))}, "approved"),
+    ],
+)
+def test_an_entry_cannot_put_the_day_past_its_limit(changes, outcome):
+    decision = review(replace(ACCOUNT, **changes))
+    assert decision.outcome == outcome
+    if outcome == "rejected":
+        assert (decision.shares, decision.reasons) == (0, ("max_daily_loss_pct",))
+
+
+def test_a_price_below_the_stop_counts_at_that_price():
+    # The stop would lose 500, but the price has fallen to 82: 1,800 and its slippage.
+    fallen = replace(ACCOUNT, positions=(holding("JPM", last_price=82.0),))
+    assert review(fallen).reasons == ("max_daily_loss_pct",)
+
+
+def test_the_daily_limit_is_checked_with_the_reduced_size():
+    account = replace(ACCOUNT, realized_pnl=-1_400.0)
+    decision = review(account, shares=10_000)  # would lose 20,396 at its stop, but is cut to 245 shares
+    assert (decision.outcome, decision.shares) == ("reduced", 245)
+
+
+def test_nothing_is_approved_while_halted():
+    assert review(replace(ACCOUNT, halted=True)).reasons == ("halted",)
+
+
+def close_all(now="10:00", times=TIMES, **changes):
+    return engine().close_all_reason(replace(ACCOUNT, **changes), times, at(now))
+
+
+def test_close_all_at_the_daily_loss_limit():
+    assert close_all() is None
+    assert close_all(realized_pnl=-1_999.99) is None
+    assert close_all(realized_pnl=-2_000.0) == "daily_loss"
+    # Open losses count, and so do open gains.
+    losing, winning = holding("JPM", last_price=90.0), holding("XOM", last_price=101.0)
+    assert close_all(realized_pnl=-1_000.0, positions=(losing,)) == "daily_loss"
+    assert close_all(realized_pnl=-999.0, positions=(losing,)) is None
+    assert close_all(realized_pnl=-1_000.0, positions=(losing, winning)) is None
+    # A pending entry has not lost anything yet.
+    assert close_all(realized_pnl=-1_000.0, pending=(losing,)) is None
+
+
+def test_close_all_while_halted_even_if_the_price_recovers():
+    assert close_all(halted=True, positions=(holding("JPM", last_price=110.0),)) == "daily_loss"
+
+
+def test_close_all_from_flat_by_on():
+    assert close_all("15:54:59") is None
+    assert close_all("15:55") == close_all("15:59") == "flat_by"
+    assert close_all("12:54:59", EARLY_CLOSE) is None
+    assert close_all("12:55", EARLY_CLOSE) == "flat_by"
+    assert close_all("15:55", realized_pnl=-2_000.0) == "daily_loss"  # the one that also halts the day
+
+
+def test_an_unknown_price_is_treated_as_the_worst_case():
+    unknown = replace(ACCOUNT, positions=(holding("JPM", last_price=float("nan")),))
+    assert review(unknown).reasons == ("max_daily_loss_pct",)
+    assert engine().close_all_reason(unknown, TIMES, at("10:00")) == "daily_loss"
+
+
+def test_close_all_checks_the_session():
+    with pytest.raises(ValueError, match="not in the session"):
+        engine().close_all_reason(ACCOUNT, TIMES, at("10:00") + timedelta(days=1))
+
+
+def test_the_config_can_tighten_the_daily_loss():
+    tighter = engine(LIMITS.model_copy(update={"max_daily_loss_pct": 0.2}))
+    assert tighter.review(ENTRY, ACCOUNT, TIMES, at("10:00")).reasons == ("max_daily_loss_pct",)
+    lost = replace(ACCOUNT, realized_pnl=-200.0)
+    assert tighter.close_all_reason(lost, TIMES, at("10:00")) == "daily_loss"

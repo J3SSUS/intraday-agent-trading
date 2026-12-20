@@ -9,7 +9,7 @@ from datetime import date, datetime
 
 from trading_desk.core.config import Costs, Risk
 from trading_desk.core.session import SessionTimes
-from trading_desk.risk.models import AccountState, EntryProposal, RiskDecision
+from trading_desk.risk.models import AccountState, CloseAllReason, EntryProposal, Position, RiskDecision
 
 
 class RiskEngine:
@@ -25,9 +25,9 @@ class RiskEngine:
 
         The reasons list every rule the request breaks, not only the first.
         """
-        if now.date() != times.session:
-            raise ValueError(f"{now} is not in the session of {times.session}")
+        _check_session(times, now)
         reasons = [
+            *(["halted"] if account.halted else []),
             *([] if proposal.shares >= 1 else ["no_shares"]),
             *_price_problems(proposal),
             *self._timing_problems(proposal, times, now),
@@ -40,8 +40,41 @@ class RiskEngine:
         exceeded = tuple(name for name, limit in limits.items() if proposal.shares > limit)
         if shares == 0:
             return RiskDecision("rejected", 0, 0.0, exceeded)
-        outcome = "reduced" if exceeded else "approved"
-        return RiskDecision(outcome, shares, shares * self._risk_per_share(proposal), exceeded)
+        planned_risk = shares * self._risk_per_share(proposal)
+        # Written as "not within the limit" so that a NaN is rejected.
+        if not self._loss_at_every_stop(account) + planned_risk <= self._max_daily_loss(account):
+            return RiskDecision("rejected", 0, 0.0, (*exceeded, "max_daily_loss_pct"))
+        return RiskDecision("reduced" if exceeded else "approved", shares, planned_risk, exceeded)
+
+    def close_all_reason(
+        self, account: AccountState, times: SessionTimes, now: datetime
+    ) -> CloseAllReason | None:
+        """Why every position must be closed and every pending entry cancelled now, or None.
+
+        After "daily_loss", the caller sets `halted` for the rest of the day.
+        """
+        _check_session(times, now)
+        open_pnl = sum(p.shares * (p.last_price - p.entry_price) for p in account.positions)
+        # As above, a NaN closes everything: without a price, the loss is unknown.
+        if account.halted or not account.realized_pnl + open_pnl > -self._max_daily_loss(account):
+            return "daily_loss"
+        return "flat_by" if now >= times.flat_by else None
+
+    def _max_daily_loss(self, account: AccountState) -> float:
+        return account.day_start_equity * self._risk.max_daily_loss_pct / 100
+
+    def _loss_at_every_stop(self, account: AccountState) -> float:
+        """The day's loss in US$ if every open and pending position ends at its stop."""
+        return (
+            sum(self._loss_at_stop(position) for position in account.positions)
+            + sum(entry.planned_risk for entry in account.pending)
+            - account.realized_pnl
+        )
+
+    def _loss_at_stop(self, position: Position) -> float:
+        # If the price is already below the stop, the sale will be at that price.
+        exit_ = min(position.last_price, position.stop) * (1 - self._slippage)
+        return position.shares * (position.entry_price - exit_)
 
     def _timing_problems(self, proposal: EntryProposal, times: SessionTimes, now: datetime) -> list[str]:
         problems = []
@@ -80,6 +113,11 @@ class RiskEngine:
         entry = proposal.reference_price * (1 + self._slippage)
         exit_ = proposal.stop * (1 - self._slippage)
         return (entry - exit_) * proposal.split_factor
+
+
+def _check_session(times: SessionTimes, now: datetime) -> None:
+    if now.date() != times.session:
+        raise ValueError(f"{now} is not in the session of {times.session}")
 
 
 def _whole_shares(budget: float, per_share: float) -> int:
