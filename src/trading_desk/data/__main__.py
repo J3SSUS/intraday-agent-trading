@@ -2,6 +2,7 @@
 
 uv run python -m trading_desk.data download
 uv run python -m trading_desk.data quality
+uv run python -m trading_desk.data universe    # the 500 stocks of each month, for variant 1B
 """
 
 import argparse
@@ -9,26 +10,29 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
 from trading_desk.core.config import ROOT, load_settings
-from trading_desk.data import macro
+from trading_desk.data import macro, universe
 from trading_desk.data.bars import download_bars
-from trading_desk.data.corporate_actions import download_corporate_actions
+from trading_desk.data.corporate_actions import download_corporate_actions, download_market_splits
 from trading_desk.data.http import HttpClient
 from trading_desk.data.market_calendar import download_calendar, load_calendar
 from trading_desk.data.quality import check_bars, off_calendar_bars
-from trading_desk.data.store import DATA_DIR
+from trading_desk.data.store import DATA_DIR, write_if_changed
 
 FIRST_DAY = date(2016, 1, 1)  # SIP history starts here
 BENCHMARK = "SPY"
 
 
-def download(args: argparse.Namespace, now: datetime) -> None:
+def alpaca_client() -> HttpClient:
     keys = load_settings().keys
-    alpaca_keys = (keys.require("alpaca_api_key"), keys.require("alpaca_secret_key"))
-    alpaca = HttpClient(
-        {"APCA-API-KEY-ID": alpaca_keys[0], "APCA-API-SECRET-KEY": alpaca_keys[1]}, secrets=alpaca_keys
-    )
+    pair = (keys.require("alpaca_api_key"), keys.require("alpaca_secret_key"))
+    return HttpClient({"APCA-API-KEY-ID": pair[0], "APCA-API-SECRET-KEY": pair[1]}, secrets=pair)
+
+
+def download(args: argparse.Namespace, now: datetime) -> None:
+    alpaca = alpaca_client()
     changed = {"calendar": download_calendar(alpaca, args.root, FIRST_DAY, date(now.year + 1, 12, 31))}
     changed |= download_corporate_actions(alpaca, args.root, args.symbols, FIRST_DAY, now.date())
     calendar = load_calendar(args.root)
@@ -36,7 +40,7 @@ def download(args: argparse.Namespace, now: datetime) -> None:
         changed[f"bars {timeframe} (files)"] = download_bars(
             alpaca, args.root, calendar, args.symbols, timeframe, args.since, args.until, now
         )
-    fred_key = keys.require("fred_api_key")
+    fred_key = load_settings().keys.require("fred_api_key")
     public = HttpClient(secrets=(fred_key,), per_minute=60)
     changed["vix"] = macro.download_vix(public, args.root)
     fomc = macro.load_fomc(ROOT / "config" / "fomc.yaml")
@@ -67,16 +71,34 @@ def quality(args: argparse.Namespace, now: datetime) -> None:
     print(f"\nDetails in {out}")
 
 
+def build_universe(args: argparse.Namespace, now: datetime) -> None:
+    alpaca, public = alpaca_client(), HttpClient(per_minute=60)
+    calendar = load_calendar(args.root)
+    review = yaml.safe_load((ROOT / "config" / "universe_review.yaml").read_text(encoding="utf-8"))
+    changed = {
+        "months": universe.download_monthly(alpaca, public, args.root, calendar, now),
+        "active": universe.download_active(alpaca, args.root, calendar, now),
+        "names": universe.download_names(alpaca, args.root),
+        "splits": download_market_splits(alpaca, args.root, FIRST_DAY, now.date(), review),
+    }
+    lists = universe.build_lists(args.root, review)
+    changed["lists"] = write_if_changed(lists, args.root / "universe" / "lists.parquet")
+    changed["daily bars (files)"] = universe.download_daily(alpaca, args.root, calendar, lists, review, now)
+    print("Changed:", {name: value for name, value in changed.items() if value} or "nothing")
+
+
 def main() -> None:
     base = list(load_settings().trading.universe.base)
     parser = argparse.ArgumentParser(prog="trading_desk.data", description=__doc__)
-    parser.add_argument("command", choices=["download", "quality"])
+    parser.add_argument("command", choices=["download", "quality", "universe"])
     parser.add_argument("--symbols", nargs="+", default=[*base, BENCHMARK])
     parser.add_argument("--since", default="2016-01", help="first month, YYYY-MM")
     parser.add_argument("--until", default="9999-12", help="last month, YYYY-MM")
     parser.add_argument("--root", type=Path, default=DATA_DIR)
     args = parser.parse_args()
-    {"download": download, "quality": quality}[args.command](args, datetime.now(UTC))
+    {"download": download, "quality": quality, "universe": build_universe}[args.command](
+        args, datetime.now(UTC)
+    )
 
 
 if __name__ == "__main__":

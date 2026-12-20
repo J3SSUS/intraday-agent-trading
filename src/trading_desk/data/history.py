@@ -105,3 +105,20 @@ def load_vix(
     dates = development_dates(load_calendar(root), history, start, end, final_evaluation=final_evaluation)
     vix = pd.read_parquet(root / "vix.parquet")
     return vix[vix["date"].isin(dates)].reset_index(drop=True)
+
+
+def load_universe(
+    root: Path, history: History, day: date, *, final_evaluation: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """What 1B knows before the open of `day`: the month's 500 stocks and their earlier daily bars.
+
+    The bars are in the share units of `day`, and stop at the session before it.
+    """
+    development_dates(load_calendar(root), history, day, day, final_evaluation=final_evaluation)
+    folder, month = root / "universe", f"{day:%Y-%m}"
+    lists = pd.read_parquet(folder / "lists.parquet", filters=[("month", "==", month)])
+    if lists.empty:
+        raise ValueError(f"there is no list for {month}")
+    bars = pd.read_parquet(folder / "daily" / f"{month}.parquet")
+    bars = bars[bars["session"] < day].reset_index(drop=True)
+    return lists, adjust_for_splits(bars, pd.read_parquet(folder / "splits.parquet"), as_of=day)
