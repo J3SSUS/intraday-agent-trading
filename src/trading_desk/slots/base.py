@@ -7,7 +7,18 @@ between bars: the chain counts each stock's entries for the day.
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Protocol
 
+from pydantic import BaseModel, ConfigDict
+
 from trading_desk.features.market_view import MarketView
+
+
+class SlotParams(BaseModel):
+    """The parameters of an implementation, as written in a card next to `impl`.
+
+    Strict: a misspelled parameter or a value of the wrong type (such as "15" for 15) is an error.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
 @dataclass(frozen=True)
