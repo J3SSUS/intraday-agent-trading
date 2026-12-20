@@ -79,7 +79,12 @@ def test_the_next_day_is_a_new_chance():
 
 @pytest.mark.parametrize(
     "params",
-    [{"minutes": 20, "max_entries_per_day": 1}, {"minutes": 15, "max_entries_per_day": 0}, {"minutes": 15}],
+    [
+        {"minutes": 20, "max_entries_per_day": 1},
+        {"minutes": 15, "max_entries_per_day": 0},
+        {"minutes": 15, "max_entries_per_day": 2},
+        {"minutes": 15},
+    ],
 )
 def test_wrong_orb_parameters_are_rejected(params):
     with pytest.raises(registry.SlotError):

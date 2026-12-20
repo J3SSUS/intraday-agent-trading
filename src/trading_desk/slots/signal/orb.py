@@ -8,7 +8,6 @@ is not a signal. The reference stop is the middle of the range.
 from typing import Literal
 
 import pandas as pd
-from pydantic import Field
 
 from trading_desk.core.config import Trading
 from trading_desk.features.market_view import MarketView
@@ -18,8 +17,9 @@ from trading_desk.slots.base import SignalOut, SlotParams
 class Orb:
     class Params(SlotParams):
         minutes: Literal[5, 15, 30]
-        # Counted by the chain, which keeps the day's entries: the slot keeps no state.
-        max_entries_per_day: int = Field(ge=1)
+        # Counted by the chain, which keeps the day's entries: the slot keeps no state. Only 1 for now:
+        # orb fires only on the first close above the range, so another value would be ignored.
+        max_entries_per_day: Literal[1]
 
     def __init__(self, params: Params, trading: Trading) -> None:
         self._minutes = params.minutes

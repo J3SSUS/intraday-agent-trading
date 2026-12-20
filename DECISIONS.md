@@ -176,3 +176,4 @@ Rules of spec 02 (`specs/02-backtest-engine-v0.md`), written before the code.
 - **Two locks on 6B's probability,** so that no sizing slot can reach the 0.75% limit on its own:
   1. On load, a card with `prob_scaled` sizing is rejected unless at least one filter provides a probability.
   2. While running, only the chain writes `EntryProposal.probability`, taken from the filters: the lowest one if several give it. Sizing receives the probability but cannot set it.
+- **`max_entries_per_day` accepts only 1 for now.** `orb` fires only on the first close above the range, so any other value would load and be silently ignored. A card with 2 is rejected on load until a re-entry variant, with its own hypothesis, defines what a second entry means.
