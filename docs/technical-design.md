@@ -121,7 +121,7 @@ slots:
 | 5 Filters (list) | None | 5B original day-trader-skill simulation · 5C improved simulation · 5D ML model · 5E trend confirmation · 5F market filter (SPY bearish or high volatility) |
 | 6 Sizing | Fixed 0.5% risk | 6B probability-based sizing, capped (requires 5B, 5C or 5D) |
 
-The risk engine is not a slot: it is fixed and no variant can change it. `config/trading.yaml` can tighten its limits, but the loader rejects anything looser than the design's maximums.
+The risk engine is not a slot: it is fixed and no variant can change it. Its code has one exception: 6B may risk up to 0.75% per trade, only with a probability from a filter. `config/trading.yaml` can tighten its limits, but the loader rejects anything looser than the design's maximums.
 
 **Stackable filters.** Slot 5 comes after the exit, so each filter evaluates the complete trade (entry, stop and target). It takes a list, and the trade must pass every filter. Adding a filter counts as a single change against the champion. Probability filters (5B, 5C, 5D) let the signal through only if its probability exceeds the trade's break-even point: 1 ÷ (1 + R), plus costs; with a 2R target, one third. They also make that probability available to the sizing slot.
 
@@ -310,7 +310,7 @@ flowchart LR
 | Keys | `.env` file kept out of the repo |
 | Trading real money by mistake | `paper=True` hard-coded and checked at startup; kill switch on the dashboard |
 
-Initial risk rules: maximum loss of 0.5% per trade and 2% per day (the bot stops), at most 3 positions and 25% of the account per stock, every order with a stop and a target, no entries after 15:30 and everything closed at 15:55 (or 5 minutes before the close on short sessions).
+Initial risk rules: maximum loss of 0.5% per trade (0.75% for 6B only) and 2% per day (the bot stops), at most 3 positions and 25% of the account per stock, every order with a stop and a target, no entries after 15:30 and everything closed at 15:55 (or 5 minutes before the close on short sessions).
 
 ## 9. Costs
 

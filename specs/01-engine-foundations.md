@@ -1,6 +1,6 @@
 # SPEC 01 — Engine foundations: clock, indicators and risk engine
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** None (reuses the E2 data layer: `data/history.py` and `core/config.py`)
 > **Backlog:** E3, tasks E3.1, E3.2 and E3.5
 > **Date:** 2026-12-18

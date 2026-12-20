@@ -16,7 +16,7 @@ uv run python -m trading_desk.data universe   # the 500 stocks of each month, fo
 ## Rules
 
 - **Paper only.** `paper=True` is hard-coded. Never add a setting to change it, and ask before sending any order, even in paper.
-- **The risk engine is fixed.** No variant changes it. Config can tighten the limits, never loosen them.
+- **The risk engine is fixed.** No variant changes it. Config can tighten the limits, never loosen them. The only exception is in its code: 6B may risk up to 0.75% per trade instead of 0.5%.
 - **No look-ahead.** The clock is injected; nothing may read data later than the decision time. Stocks, levels and thresholds must not be chosen with data from the period being tested.
 - **History from 2026-06-01 on is locked** (`history.locked_from`) until the final evaluation. Do not load it in backtests or exploration: read bars only through `trading_desk.data.history`.
 - **Write it down first.** Changes to scope, rules or variants go in `DECISIONS.md` before they are applied. A variant's hypothesis and threshold are written before it is run and not edited afterwards.

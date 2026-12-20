@@ -144,8 +144,8 @@ def write_bad_sessions(root, text):
     return root
 
 
-def test_the_reviewed_bad_sessions_include_october_25_2021():
-    day = date(2021, 10, 25)
+@pytest.mark.parametrize("day", [date(2021, 10, 25), date(2023, 1, 24)])
+def test_the_reviewed_bad_sessions(day):
     bad = load_bad_sessions()
     assert {symbol for symbol, session in bad if session == day} == {"BA", "JNJ", "JPM", "WMT", "XOM"}
     assert ("AAPL", day) not in bad

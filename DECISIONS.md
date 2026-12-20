@@ -127,3 +127,27 @@ US$10 per month, enforced in code next to the US$0.20 daily cap. The expected sp
 - **Fixed in the risk engine's code,** not in the config or the variant's card. It applies only to `prob_scaled` sizing with a probability from a filter (5B, 5C or 5D). Without a probability, the entry is rejected.
 - **The config can only tighten it.** The limit is 1.5 times `max_loss_per_trade_pct`, never above 0.75%.
 - **The other limits do not change for 6B:** 25% of the account per position, three positions and 2% daily loss.
+
+## E3: the market view over the development period (December 20, 2026)
+
+The view was walked every 5 minutes, from 09:35 to the time when everything is closed, for the 10 base stocks and SPY: 2,491 sessions (July 1, 2016 to May 29, 2026), 2.1 million points and 35 million values, with the network blocked. The missing values are those of a second run, after January 24, 2023 was added to the unusable sessions (below).
+
+- **Time:** 34 seconds to load the bars and compute everything, and 225 seconds to walk it, reading all 17 values at every point. It peaks at 2.2 GB of memory. A backtest pays the 34 seconds on each run.
+- **No value was visible before its time.**
+- **Missing values,** counted only from the time when each one can exist:
+
+| Value | Missing | Why |
+|---|---|---|
+| `or15_high`, `or15_low`, `or30_high`, `or30_low` | 0.12% | The market-wide halts of March 9, 12 and 16, 2020, for every stock |
+| `premarket_high` | 0.58% | Nobody traded before the open: 63 days of JNJ, 54 of BA, 31 of WMT, 6 of JPM and 5 of XOM |
+| The other 12 | 0% | |
+
+- **Not tradable:** 770 points, five stocks on October 25, 2021 and on January 24, 2023.
+- **A value that is present can still be weak:** a pre-market high may come from a single bar. `premarket_bars` gives the number.
+
+**January 24, 2023 is unusable for BA, JNJ, JPM, WMT and XOM,** the five base stocks listed on the NYSE. A manual error at the exchange made most of its stocks open without their opening auction, and about 4,341 trades in 251 symbols were cancelled. The stored bars still show the effect: the first bar of XOM falls to 99.23 after a previous close of 112.76, and the one of WMT reaches 151.89, when the rest of the day never passed 144.00. The Nasdaq stocks and SPY look normal.
+
+- The reports found name WMT and XOM, not BA, JNJ and JPM. Those three are included because their first bar also has prices far from the rest of the morning.
+- It was added before any strategy result was seen, because of the data and not of its effect on a result.
+- **1B must review this day for its own stocks:** the error affected most of the NYSE, not only these five.
+- Source: the SEC settlement with the NYSE (https://www.sec.gov/files/litigation/admin/2026/34-104934.pdf) and press reports of January 2023.

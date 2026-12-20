@@ -141,7 +141,7 @@ Testing many variants on the same data makes it easy to find one that "wins" by 
 ## Non-negotiable rules
 
 - The risk engine is fixed: no variant changes it.
-- Maximum loss per trade: 0.5% of the account. At a 2% daily loss, the bot stops for the day.
+- Maximum loss per trade: 0.5% of the account, or 0.75% for variant 6B only. At a 2% daily loss, the bot stops for the day.
 - At most 3 open positions and 25% of the account per stock. Every order has a stop and a target.
 - No entries after 15:30. Everything is closed at 15:55, or 5 minutes before the close on short sessions.
 - The LLM does not calculate indicators or sizes, change limits or send orders. In 3D it proposes stop and target prices, and the code validates them.
