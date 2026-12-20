@@ -11,6 +11,12 @@ from trading_desk.core.config import Costs, Risk
 from trading_desk.core.session import SessionTimes
 from trading_desk.risk.models import AccountState, CloseAllReason, EntryProposal, Position, RiskDecision
 
+# Variant 6B (`prob_scaled`) is the only exception to the risk per trade: 1.5 times the configured
+# limit, and never above 0.75%. It is fixed here, out of reach of the config and the variants.
+# The decision is in DECISIONS.md.
+PROB_SCALED_FACTOR = 1.5
+PROB_SCALED_MAX_LOSS_PCT = 0.75
+
 
 class RiskEngine:
     def __init__(self, risk: Risk, costs: Costs, bad_sessions: Collection[tuple[str, date]]) -> None:
@@ -30,6 +36,7 @@ class RiskEngine:
             *(["halted"] if account.halted else []),
             *([] if proposal.shares >= 1 else ["no_shares"]),
             *_price_problems(proposal),
+            *_probability_problems(proposal),
             *self._timing_problems(proposal, times, now),
             *self._position_problems(proposal, account),
         ]
@@ -102,11 +109,17 @@ class RiskEngine:
         reserved = sum(entry.shares * entry.entry_price for entry in account.pending)
         return {
             "max_loss_per_trade_pct": _whole_shares(
-                equity * self._risk.max_loss_per_trade_pct / 100, self._risk_per_share(proposal)
+                equity * self._max_loss_pct(proposal) / 100, self._risk_per_share(proposal)
             ),
             "max_position_pct": _whole_shares(equity * self._risk.max_position_pct / 100, cost),
             "cash": _whole_shares(account.cash - reserved, cost),
         }
+
+    def _max_loss_pct(self, proposal: EntryProposal) -> float:
+        limit = self._risk.max_loss_per_trade_pct
+        if proposal.sizing == "prob_scaled":
+            return min(limit * PROB_SCALED_FACTOR, PROB_SCALED_MAX_LOSS_PCT)
+        return limit
 
     def _risk_per_share(self, proposal: EntryProposal) -> float:
         """Real US$ lost per share if the stop is hit, with slippage when buying and when selling."""
@@ -143,3 +156,12 @@ def _price_problems(proposal: EntryProposal) -> list[str]:
     if not all(math.isfinite(n) and n > 0 for n in numbers) or not stop < price < target:
         problems.append("invalid_prices")
     return problems
+
+
+def _probability_problems(proposal: EntryProposal) -> list[str]:
+    """`prob_scaled` may risk more only because a filter gives it a probability."""
+    if proposal.sizing != "prob_scaled":
+        return []
+    if proposal.probability is None:
+        return ["no_probability"]
+    return [] if 0 <= proposal.probability <= 1 else ["invalid_probability"]

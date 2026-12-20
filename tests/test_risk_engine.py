@@ -287,3 +287,56 @@ def test_the_config_can_tighten_the_daily_loss():
     assert tighter.review(ENTRY, ACCOUNT, TIMES, at("10:00")).reasons == ("max_daily_loss_pct",)
     lost = replace(ACCOUNT, realized_pnl=-200.0)
     assert tighter.close_all_reason(lost, TIMES, at("10:00")) == "daily_loss"
+
+
+# With this stop, each share risks 5.039.
+WIDE = {"shares": 1000, "stop": 95.0, "target": 110.0}
+
+
+def test_prob_scaled_may_risk_up_to_075_pct():
+    decision = review(**WIDE, sizing="prob_scaled", probability=0.6)
+    assert (decision.outcome, decision.shares) == ("reduced", 148)
+    assert decision.planned_risk <= 750 < decision.planned_risk + 5.039
+    assert "max_loss_per_trade_pct" in decision.reasons
+
+
+@pytest.mark.parametrize("probability", [None, 0.6, 1.0])
+def test_fixed_risk_never_gets_the_exception(probability):
+    assert review(**WIDE, sizing="fixed_risk", probability=probability).shares == 99
+
+
+@pytest.mark.parametrize(
+    ("probability", "reason"),
+    [
+        (None, "no_probability"),
+        (float("nan"), "invalid_probability"),
+        (-0.1, "invalid_probability"),
+        (60.0, "invalid_probability"),
+    ],
+)
+def test_prob_scaled_needs_a_probability(probability, reason):
+    decision = review(sizing="prob_scaled", probability=probability)
+    assert (decision.outcome, decision.shares, decision.reasons) == ("rejected", 0, (reason,))
+
+
+def test_tightening_the_config_also_tightens_prob_scaled():
+    tighter = engine(LIMITS.model_copy(update={"max_loss_per_trade_pct": 0.2}))
+    entry = replace(ENTRY, **WIDE, sizing="prob_scaled", probability=0.6)
+    assert tighter.review(entry, ACCOUNT, TIMES, at("10:00")).shares == 59  # US$300, 0.3%
+
+
+def test_prob_scaled_stays_below_its_maximum_whatever_the_config_says():
+    # The config refuses more than 0.5% on load. This skips that check on purpose.
+    looser = engine(LIMITS.model_copy(update={"max_loss_per_trade_pct": 5.0}))
+    entry = replace(ENTRY, **WIDE, sizing="prob_scaled", probability=0.6)
+    assert looser.review(entry, ACCOUNT, TIMES, at("10:00")).shares == 148
+
+
+def test_prob_scaled_has_the_other_limits():
+    close_stop = {"shares": 1000, "stop": 99.5, "sizing": "prob_scaled", "probability": 0.9}
+    assert review(**close_stop).shares == 249  # 25% of the account
+    three = tuple(position(s) for s in ("JPM", "XOM", "WMT"))
+    assert review(replace(ACCOUNT, positions=three), **close_stop).reasons == ("max_open_positions",)
+    almost = replace(ACCOUNT, realized_pnl=-1_400.0)
+    entry = {**WIDE, "shares": 200, "sizing": "prob_scaled", "probability": 0.9}
+    assert review(almost, **entry).reasons == ("max_loss_per_trade_pct", "max_daily_loss_pct")
