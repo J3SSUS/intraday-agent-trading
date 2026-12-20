@@ -31,7 +31,7 @@ def opening_range(bars: pd.DataFrame, minutes: int) -> pd.DataFrame:
     """
     if minutes <= 0 or pd.Timedelta(minutes=minutes) % BAR:
         raise ValueError(f"{minutes} is not a positive multiple of 5 minutes")
-    regular = _regular(bars)
+    regular = regular_bars(bars)
     end = _open_of(regular) + pd.Timedelta(minutes=minutes)
     inside = regular["ts"] < end
     by_session = regular.assign(
@@ -53,7 +53,7 @@ def vwap(bars: pd.DataFrame) -> pd.DataFrame:
 
     It uses the average price that Alpaca gives for each bar, which comes from its trades.
     """
-    regular = _regular(bars)
+    regular = regular_bars(bars)
     traded = (regular["vwap"] * regular["volume"]).groupby(regular["session"]).cumsum()
     volume = regular["volume"].groupby(regular["session"]).cumsum()
     return pd.DataFrame(
@@ -74,13 +74,13 @@ def atr(daily: pd.DataFrame, sessions: Sequence[date], n: int = 14) -> pd.DataFr
     previous_close = daily["close"].shift()
     true_range = daily["high"].combine(previous_close, max) - daily["low"].combine(previous_close, min)
     value = _smoothed(true_range.where(previous_close.notna()), n, alpha=1 / n)
-    return _before_open(daily, value.rename(f"atr{n}"), sessions)
+    return before_open(daily, value.rename(f"atr{n}"), sessions)
 
 
 def sma(daily: pd.DataFrame, sessions: Sequence[date], n: int = 50) -> pd.DataFrame:
     """Simple average of the last n daily closes before each session."""
     daily = _daily(daily)
-    return _before_open(daily, daily["close"].rolling(n).mean().rename(f"sma{n}"), sessions)
+    return before_open(daily, daily["close"].rolling(n).mean().rename(f"sma{n}"), sessions)
 
 
 def ema_15m(bars: pd.DataFrame, n: int = 20) -> pd.DataFrame:
@@ -89,7 +89,7 @@ def ema_15m(bars: pd.DataFrame, n: int = 20) -> pd.DataFrame:
     It continues from the previous day. A 5-min bar with no trades is left out: the 15-min bar closes
     at its last known price, and is skipped if it has none.
     """
-    regular = _regular(bars)
+    regular = regular_bars(bars)
     start = regular["ts"].dt.floor("15min").rename("start")
     closes = regular.groupby(start, as_index=False).agg(session=("session", "last"), close=("close", "last"))
     return pd.DataFrame(
@@ -106,7 +106,7 @@ def rsi_5m(bars: pd.DataFrame, n: int = 14) -> pd.DataFrame:
 
     It continues from the previous day, so the overnight gap counts as one more change.
     """
-    regular = _regular(bars)
+    regular = regular_bars(bars)
     change = regular["close"].diff()
     gain = _smoothed(change.clip(lower=0), n, alpha=1 / n)
     loss = _smoothed(-change.clip(upper=0), n, alpha=1 / n)
@@ -129,7 +129,7 @@ def relative_volume(
     early close does not count in the afternoon. A missing 5-min bar counts as zero volume, and
     every 5 minutes of the session get a value: whether a bar came later must not change a past one.
     """
-    regular = _regular(bars)
+    regular = regular_bars(bars)
     hours = trading_sessions(calendar).set_index("session")[["open", "close"]]
     unknown = (set(sessions) | set(regular["session"])) - set(hours.index)
     if unknown:
@@ -175,7 +175,7 @@ def _smoothed(values: pd.Series, n: int, alpha: float) -> pd.Series:
     return seeded.ewm(alpha=alpha, adjust=False).mean().reindex(values.index)
 
 
-def _before_open(daily: pd.DataFrame, value: pd.Series, sessions: Sequence[date]) -> pd.DataFrame:
+def before_open(daily: pd.DataFrame, value: pd.Series, sessions: Sequence[date]) -> pd.DataFrame:
     """For each session, the value at the last daily bar before it. The day's own bar is never used."""
     out = pd.DataFrame({"session": sorted(sessions)})
     out["usable_from"] = pd.to_datetime([f"{day} {PREMARKET_OPEN}" for day in out["session"]]).tz_localize(TZ)
@@ -191,20 +191,20 @@ def _last_before(values: pd.Series, days: Sequence[date], sessions: Sequence[dat
 
 
 def _daily(bars: pd.DataFrame) -> pd.DataFrame:
-    _check_one_stock(bars)
+    check_one_stock(bars)
     if (bars["period"] != "day").any():
         raise ValueError("this indicator takes daily bars")
     return bars.sort_values("session").reset_index(drop=True)
 
 
-def _check_one_stock(bars: pd.DataFrame) -> None:
+def check_one_stock(bars: pd.DataFrame) -> None:
     if bars["symbol"].nunique() > 1:
         raise ValueError("indicators take the bars of one stock at a time")
 
 
-def _regular(bars: pd.DataFrame) -> pd.DataFrame:
+def regular_bars(bars: pd.DataFrame) -> pd.DataFrame:
     """The regular session's bars, in order."""
-    _check_one_stock(bars)
+    check_one_stock(bars)
     return bars[bars["period"] == "regular"].sort_values("ts").reset_index(drop=True)
 
 
