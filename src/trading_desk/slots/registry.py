@@ -14,6 +14,7 @@ from trading_desk.slots.base import SlotParams
 from trading_desk.slots.context.none import NoContext
 from trading_desk.slots.exit.fixed_r import FixedR
 from trading_desk.slots.selection.fixed_list import FixedList
+from trading_desk.slots.signal.orb import Orb
 from trading_desk.slots.sizing.fixed_risk import FixedRisk
 
 SlotName = Literal["selection", "signal", "context", "exit", "filters", "sizing"]
@@ -21,7 +22,7 @@ SLOT_NAMES: tuple[SlotName, ...] = get_args(SlotName)
 
 IMPLEMENTATIONS: dict[SlotName, dict[str, type]] = {
     "selection": {"fixed_list": FixedList},
-    "signal": {},
+    "signal": {"orb": Orb},
     "context": {"none": NoContext},
     "exit": {"fixed_r": FixedR},
     "filters": {},
