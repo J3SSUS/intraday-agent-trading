@@ -2,6 +2,7 @@
 .env
 /data/
 /mlruns/
+/runs/
 *.sqlite
 
 # Python
