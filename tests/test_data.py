@@ -328,12 +328,22 @@ def test_load_bars_adds_warmup_and_adjusts_for_splits(stored):
         load_bars(stored, HISTORY, ["AAPL", "MSFT"], "5min")
 
 
+# It writes a run's results and never reads them: checked below.
+RUN_FOLDER = ROOT / "src" / "trading_desk" / "engine" / "run_folder.py"
+READING_CALLS = ("read_parquet", "read_table", "parquetfile", "parquetdataset", "duckdb", "load_bars")
+
+
 def test_only_the_data_package_reads_parquet():
     """Any other module would be able to skip the lock."""
     src = ROOT / "src" / "trading_desk"
-    others = [f for f in src.rglob("*.py") if f.parent != src / "data"]
+    others = [f for f in src.rglob("*.py") if f.parent != src / "data" and f != RUN_FOLDER]
     assert others
     assert [f.name for f in others if "parquet" in f.read_text(encoding="utf-8").lower()] == []
+
+
+def test_the_run_folder_only_writes_parquet():
+    text = RUN_FOLDER.read_text(encoding="utf-8").lower()
+    assert [call for call in READING_CALLS if call in text] == []
 
 
 # --- VIX and macro dates ---

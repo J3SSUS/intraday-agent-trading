@@ -78,7 +78,7 @@ US$10 per month, enforced in code next to the US$0.20 daily cap. The expected sp
 **The locked period starts on June 1, 2026** (`history.locked_from`, which replaces `locked_months`). A fixed date does not move as days go by. It covers a little over 6 months as of today, and everything after it is locked too. Development goes from July 1, 2016 to May 29, 2026, the last session before it.
 
 - The code rejects a later date, so locked data cannot be released by editing the config.
-- `development_dates` in `src/trading_desk/data/history.py` is the only source of dates, and the readers go through it. Locked dates raise an error unless `final_evaluation=True`, reserved for E12. A test checks that no other package reads Parquet files.
+- `development_dates` in `src/trading_desk/data/history.py` is the only source of dates, and the readers go through it. Locked dates raise an error unless `final_evaluation=True`, reserved for E12. A test checks that no other package reads Parquet files. The one exception, added on December 21, 2026 in spec 02, is `src/trading_desk/engine/run_folder.py`: it writes the results of a run (`trades.parquet`, `decisions.parquet`) and never reads them, and a test checks that it has no reading call.
 - The quality report does cover the locked period, but reads only bar times, never prices or volume.
 - **Limitation:** the base stocks were chosen partly on their dollar volume in June to November 2026 (E0.14), so this period is not fully independent of the selection. Random entries on the same stocks remain the fair comparison.
 
