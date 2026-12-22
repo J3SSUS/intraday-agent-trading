@@ -180,3 +180,11 @@ Rules of spec 02 (`specs/02-backtest-engine-v0.md`), written before the code.
   1. On load, a card with `prob_scaled` sizing is rejected unless at least one filter provides a probability.
   2. While running, only the chain writes `EntryProposal.probability`, taken from the filters: the lowest one if several give it. Sizing receives the probability but cannot set it.
 - **`max_entries_per_day` accepts only 1 for now.** `orb` fires only on the first close above the range, so any other value would load and be silently ignored. A card with 2 is rejected on load until a re-entry variant, with its own hypothesis, defines what a second entry means.
+
+**Result of V0 over the development period** (December 21, 2026; July 1, 2016 to May 29, 2026; commit `3c78b71`): `uv run python -m trading_desk.engine backtest variants/v0-base.yaml` ran with no network access in 7.8 minutes (470 s), and wrote the four files of the run folder. No returns or other metrics here: those are spec 03.
+
+- **14,852 signals and 10,076 trades,** on 2,473 sessions.
+- **Status:** 10,076 `filled` and 4,776 `rejected`, of which 4,632 for `max_open_positions`, 183 `after_last_entry`, 2 `max_position_pct` and 2 `max_daily_loss_pct`. No `cancelled_gap` and no `cancelled_close_all`: no entry opened past its stop or target, and the daily loss limit was never reached.
+- **Exit reason:** 4,806 `stop`, 3,327 `flat_by` and 1,943 `target`. No `daily_loss`.
+- **Resolved by:** 10,073 `5min`, 3 `1min` and no `assumed_stop`. Only 3 bars touched both the stop and the target, and the 1-min bars settled all 3 (all `target`).
+- **For spec 03:** the 25% position limit reduced 9,917 of the 10,076 trades (98%). V0 almost never risks the 0.5% its sizing asks for, so its results reflect the position limit more than the risk per trade.

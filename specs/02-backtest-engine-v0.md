@@ -1,6 +1,6 @@
 # SPEC 02 — Backtest engine and base V0: slots, cards and simulator
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 01 (clock, session times, market view and risk engine)
 > **Backlog:** E3, tasks E3.3, E3.4, E3.6 and E3.7
 > **Date:** 2026-12-20
