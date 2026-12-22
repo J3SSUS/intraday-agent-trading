@@ -8,6 +8,7 @@ dependencies = [
     "alpaca-py",
     "duckdb",
     "matplotlib",
+    "mlflow",
     "numpy",
     "pandas",
     "pyarrow",

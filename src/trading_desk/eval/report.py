@@ -61,6 +61,7 @@ class Stage0:
     by_exit: pd.DataFrame
     slippage_pct: float
     position_pct: float
+    bootstrap: Bootstrap
 
 
 def analyse(
@@ -113,6 +114,7 @@ def analyse(
         by_exit=_by_exit(trades),
         slippage_pct=trading.costs.slippage_pct_per_side,
         position_pct=trading.risk.max_position_pct,
+        bootstrap=bootstrap,
     )
 
 
@@ -340,8 +342,9 @@ def _caveats(s: Stage0) -> str:
     return "\n".join(
         [
             "- **R** is the profit or loss of a trade divided by the money it risked.",
-            f"- **Intervals** come from {RULE.resamples:,} resamples of blocks of {RULE.block} sessions. V0 "
-            "and random entries are compared on the same resampled sessions.",
+            f"- **Intervals** come from {s.bootstrap.resamples:,} resamples of blocks of "
+            f"{s.bootstrap.block} sessions. V0 and random entries are compared on the same "
+            "resampled sessions.",
             "- **The interval of the maximum drawdown is unreliable,** because resampling changes the order "
             "of the days. The verdict does not use it.",
             "- **Drawdowns use the equity at the end of each day,** so falls within a day are not seen.",
