@@ -5,6 +5,7 @@ Everything stays on this computer: the runs in `mlruns/mlflow.db` and their file
 counted in `variants/trials.yaml`, never here.
 """
 
+import logging
 import os
 import time
 from dataclasses import asdict
@@ -19,17 +20,20 @@ from mlflow.utils.mlflow_tags import MLFLOW_PARENT_RUN_ID  # noqa: E402
 
 from trading_desk.core.config import ROOT  # noqa: E402
 from trading_desk.data.runs import StoredRun  # noqa: E402
-from trading_desk.engine.run_folder import git_commit  # noqa: E402
 from trading_desk.eval.bootstrap import Interval  # noqa: E402
 from trading_desk.eval.metrics import Metrics  # noqa: E402
 from trading_desk.eval.report import Stage0  # noqa: E402
 
 MLRUNS = ROOT / "mlruns"
 EXPERIMENT = "stage0"
+logging.getLogger("mlflow").setLevel(logging.WARNING)  # it announces each step of creating the database
 
 
-def log_report(s: Stage0, report: Path, chart: Path, folder: Path = MLRUNS) -> str:
-    """Log the report and everything it compares. Returns the id of the parent run."""
+def log_report(s: Stage0, report: Path, chart: Path, folder: Path = MLRUNS, *, commit: str) -> str:
+    """Log the report and everything it compares. Returns the id of the parent run.
+
+    `commit` is the code that made the report, read before the report itself changes the working tree.
+    """
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     client = MlflowClient(tracking_uri=f"sqlite:///{folder / 'mlflow.db'}")
@@ -69,13 +73,13 @@ def log_report(s: Stage0, report: Path, chart: Path, folder: Path = MLRUNS) -> s
             client.set_terminated(run_id)
         return run_id
 
-    commit = {"git_commit": git_commit()}
+    code = {"git_commit": commit}
     seeds = {"seeds": len(s.seeds)}
-    parent = log(f"report {s.base.folder.name}", card | commit | intervals | seeds, verdict, [], None)
+    parent = log(f"report {s.base.folder.name}", card | code | intervals | seeds, verdict, [], None)
     try:
         v0 = card | {"git_commit": s.base.info["git_commit"]} | intervals
         log("v0", v0, _metrics(s.v0, s.v0_intervals), _files(s.base), parent)
-        spy = {"benchmark": "buy-and-hold SPY", **dates} | commit | intervals
+        spy = {"benchmark": "buy-and-hold SPY", **dates} | code | intervals
         log("spy", spy, _metrics(s.spy, s.spy_intervals), [], parent)
         for run, metrics in zip(s.seeds, s.random, strict=True):
             seed = run.info["seed"]

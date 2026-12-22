@@ -41,7 +41,7 @@ def report(tmp_path):
 
 def test_one_parent_and_its_children(report, tmp_path, connections):
     path, mlruns = write_report(report, tmp_path / "reports"), tmp_path / "mlruns"
-    parent_id = log_report(report, path, path.with_name(CHART), mlruns)
+    parent_id = log_report(report, path, path.with_name(CHART), mlruns, commit="fed")
     assert connections == [] and os.environ["MLFLOW_DISABLE_TELEMETRY"] == "true"
     assert sorted(p.name for p in mlruns.iterdir()) == ["artifacts", "mlflow.db"]
 
@@ -58,7 +58,7 @@ def test_one_parent_and_its_children(report, tmp_path, connections):
     assert files(parent_id) == [REPORT, CHART]
     assert parent.data.metrics["has_edge"] == float(report.verdict.has_edge)
     assert parent.data.metrics["versus_random_r_low"] == pytest.approx(report.verdict.versus_random.low)
-    assert parent.data.params["resamples"] == "300"
+    assert (parent.data.params["resamples"], parent.data.params["git_commit"]) == ("300", "fed")
 
     v0, spy, seed = children["v0"].data, children["spy"].data, children["random-seed-02"].data
     assert files(children["v0"].info.run_id) == ["card.yaml", "run.json"]
@@ -79,7 +79,7 @@ def test_an_interrupted_log_is_marked_as_failed(report, tmp_path):
     path, mlruns = write_report(report, tmp_path / "reports"), tmp_path / "mlruns"
     (report.seeds[1].folder / "run.json").unlink()
     with pytest.raises(OSError):
-        log_report(report, path, path.with_name(CHART), mlruns)
+        log_report(report, path, path.with_name(CHART), mlruns, commit="fed")
     client = MlflowClient(tracking_uri=f"sqlite:///{mlruns / 'mlflow.db'}")
     runs = client.search_runs([client.get_experiment_by_name(EXPERIMENT).experiment_id])
     [parent] = [r for r in runs if MLFLOW_PARENT_RUN_ID not in r.data.tags]

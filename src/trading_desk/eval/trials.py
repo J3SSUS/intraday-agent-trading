@@ -38,15 +38,19 @@ def load_trials(path: Path = TRIALS) -> list[Trial]:
     return trials
 
 
-def record_trial(trial: Trial, path: Path = TRIALS) -> list[Trial]:
-    """Add the trial if its card has none, and return them all. A different result is never overwritten."""
+def with_trial(trial: Trial, path: Path = TRIALS) -> list[Trial]:
+    """The trials with this one included, without writing. Another result for its card is an error."""
     trials = load_trials(path)
     known = next((t for t in trials if t.card == trial.card), None)
-    if known == trial:
-        return trials
-    if known is not None:
+    if known is not None and known != trial:
         raise ValueError(f"{path} already has another result for {trial.card}: {known}, not {trial}")
-    trials.append(trial)
-    entries = yaml.safe_dump([t.model_dump() for t in trials], sort_keys=False)
-    path.write_text(HEADER + entries, encoding="utf-8")
+    return trials if known else [*trials, trial]
+
+
+def record_trial(trial: Trial, path: Path = TRIALS) -> list[Trial]:
+    """Add the trial if its card has none, and return them all. A different result is never overwritten."""
+    trials = with_trial(trial, path)
+    if trials != load_trials(path):
+        entries = yaml.safe_dump([t.model_dump() for t in trials], sort_keys=False)
+        path.write_text(HEADER + entries, encoding="utf-8")
     return trials
