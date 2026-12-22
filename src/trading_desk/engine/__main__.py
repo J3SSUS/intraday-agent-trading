@@ -11,16 +11,15 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
-from trading_desk.core.clock import NEW_YORK, SimulatedClock
+from trading_desk.core.clock import NEW_YORK
 from trading_desk.core.config import Trading, load_bad_sessions, load_settings
 from trading_desk.data.history import LockedPeriodError, development_dates
 from trading_desk.data.market_calendar import load_calendar
 from trading_desk.data.store import DATA_DIR
-from trading_desk.engine.backtest import Backtest
 from trading_desk.engine.card import load_card
+from trading_desk.engine.replay import replay
 from trading_desk.engine.run_folder import RUNS, write_run
-from trading_desk.execution.simulator import MinuteBars
-from trading_desk.features.market_view import WARMUP_SESSIONS, MarketView
+from trading_desk.features.market_view import WARMUP_SESSIONS
 
 
 def run(
@@ -46,23 +45,10 @@ def run(
     started = started or datetime.now(NEW_YORK)
     card = load_card(card_path, trading)
     bad_sessions = load_bad_sessions() if bad_sessions is None else bad_sessions
-    calendar = load_calendar(root)
-    sessions = development_dates(calendar, history, start, end)
-    clock = SimulatedClock(datetime.combine(sessions[0], datetime.min.time(), NEW_YORK))
-    # V0's selection is the fixed list of base stocks. A dynamic selection (1B) will need its own list here.
-    symbols = list(trading.universe.base)
-    view = MarketView.load(
-        root,
-        history,
-        clock,
-        symbols,
-        bad_sessions,
-        sessions[0],
-        sessions[-1],
-        warmup_sessions=warmup_sessions,
+    sessions = development_dates(load_calendar(root), history, start, end)
+    result = replay(
+        card, trading, sessions, root=root, bad_sessions=bad_sessions, warmup_sessions=warmup_sessions
     )
-    backtest = Backtest(card, trading, calendar, bad_sessions, MinuteBars(root, history))
-    result = backtest.run(clock, view, sessions)
     seconds = time.perf_counter() - began
     folder = write_run(
         result, card, sessions[0], sessions[-1], trading.account.initial_equity, seconds,

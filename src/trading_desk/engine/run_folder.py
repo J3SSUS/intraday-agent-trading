@@ -51,6 +51,23 @@ def write_run(
 ) -> Path:
     """Write the four files of a run and return its folder."""
     folder = runs / card.id / f"{started:%Y%m%d-%H%M%S}"
+    write_files(folder, result, card, start, end, initial_equity, seconds, commit=commit)
+    return folder
+
+
+def write_files(
+    folder: Path,
+    result: BacktestResult,
+    card: Card,
+    start: date,
+    end: date,
+    initial_equity: float,
+    seconds: float,
+    *,
+    commit: str | None = None,
+    seed: int | None = None,
+) -> None:
+    """Write the four files in a new folder. Only a run of random entries has a `seed`."""
     folder.mkdir(parents=True, exist_ok=False)
     (folder / "card.yaml").write_text(
         yaml.safe_dump(card.model_dump(mode="json"), sort_keys=False), encoding="utf-8"
@@ -66,10 +83,11 @@ def write_run(
         "decisions": len(result.decisions),
         "seconds": round(seconds, 3),
     }
+    if seed is not None:
+        run["seed"] = seed
     (folder / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     trades_table(result.trades).to_parquet(folder / "trades.parquet", index=False)
     pq.write_table(decisions_table(result.decisions), folder / "decisions.parquet")
-    return folder
 
 
 def trades_table(trades: list[Trade]) -> pd.DataFrame:
