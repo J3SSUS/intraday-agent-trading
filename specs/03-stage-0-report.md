@@ -1,6 +1,6 @@
 # SPEC 03 — Stage 0 report: comparisons, metrics and MLflow
 
-> **Status:** Approved
+> **Status:** Implemented.
 > **Depends on:** SPEC 01 (market view and risk engine), SPEC 02 (backtest engine, cards and run folder)
 > **Backlog:** E3, tasks E3.8, E3.9, E3.10 and E3.11
 > **Date:** 2026-12-21

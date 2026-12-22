@@ -204,3 +204,24 @@ Rules of spec 03 (`specs/03-stage-0-report.md`), written before the code and bef
 - **Random entries and SPY do not count as trials.** They are benchmarks, not strategies that could be chosen. The trials used by the deflated Sharpe are the cards listed in `variants/trials.yaml`, which starts with V0 alone.
 - **The missing SPY dividend of June 15, 2018 is US$1.2456 per share,** added from a reviewed file, `config/dividends_review.yaml`. Written into the downloaded table, the next download would remove it. The amount is rounded to four decimals and comes from two secondary sources: https://www.digrin.com/stocks/detail/SPY/ and https://www.slickcharts.com/symbol/SPY/dividend. This closes the gap noted in E2 for the development period.
 - **MLflow stores its runs in local SQLite,** `mlruns/mlflow.db`, instead of the files named in the design. SQLite is its default since version 3.7, and the file store is being phased out. There is still no server.
+
+**Result of stage 0** (December 21, 2026; report in `docs/reports/stage-0.md`; July 1, 2016 to May 29, 2026, 2,491 sessions; random entries run at commit `28cf427`, after the rule above was committed in `04e6504`): **base V0 has no edge.** Neither condition of the rule is met.
+
+| Condition | Value | 90% interval | Result |
+|---|---|---|---|
+| V0's mean R above zero | -0.039 | -0.058 to -0.020 | Not met |
+| V0's mean R minus the random one above zero | 0.014 | -0.002 to 0.030 | Not met |
+
+| | V0 | Random entries (mean and range of 20 seeds) | SPY |
+|---|---|---|---|
+| Net return | -33.6% | -49.6% (-63.1% to -35.4%) | 323.2% |
+| Mean R per trade | -0.039 | -0.053 (-0.070 to -0.040) | |
+| Maximum drawdown | 37.6% | 52.4% (41.8% to 64.9%) | 33.8% |
+| Sharpe, annualized | -0.48 | -0.81 (-1.18 to -0.50) | 0.92 |
+
+- **V0 loses money, and that is not noise:** the whole interval of its mean R is below zero.
+- **Against random entries it is not distinguishable with this history.** V0 lost less than each of the 20 seeds, but the interval of the difference includes zero. The rule was written first, so it is not relaxed now.
+- **Costs weigh more than the signal.** Before slippage, V0's mean is 0.036 R and its return 46.9%, with the same trades and shares. Slippage of 0.02% per side takes about 0.075 R from each trade.
+- **V0 really risked 0.17% of the account per trade on average,** not the 0.5% it asks for, because the 25% position limit reduced 98.4% of its trades.
+- **Trials so far: 1.** The deflated Sharpe gives V0 a 6.8% probability of a true Sharpe above zero, with nothing to discount yet.
+- **V0 stays as it is.** It is the base that variants are measured against, not a strategy to trade. Any change suggested by this report would be a new variant, with its hypothesis and threshold written first, and would count as a trial.
