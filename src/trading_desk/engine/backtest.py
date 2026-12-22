@@ -83,10 +83,7 @@ class _Day:
         self._slippage = slippage
 
     def state(self, view: MarketView) -> AccountState:
-        positions = tuple(
-            replace(p, last_price=float(view.bars(p.symbol)["close"].iloc[-1]) * _factor(view, p.symbol))
-            for p in self.open.values()
-        )
+        positions = tuple(replace(p, last_price=_last_close(view, p.symbol)) for p in self.open.values())
         return AccountState(
             self.start_equity, self.cash, self.realized, positions, tuple(self.pending.values()), self.halted
         )
@@ -233,5 +230,7 @@ def _trade(exited: Exited, position: Position) -> Trade:
     )
 
 
-def _factor(view: MarketView, symbol: str) -> float:
-    return float(view.bars(symbol)["split_factor"].iloc[-1])
+def _last_close(view: MarketView, symbol: str) -> float:
+    """The last close in real US$."""
+    last = view.bars(symbol).iloc[-1]
+    return float(last["close"]) * float(last["split_factor"])

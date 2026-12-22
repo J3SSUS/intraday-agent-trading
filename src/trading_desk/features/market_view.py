@@ -132,8 +132,8 @@ class MarketView:
         stock, today = self._stock(symbol), self._today()
         end = int(np.searchsorted(stock.bar_start, self._now_ns() - indicators.BAR.value, side="right"))
         today_start = int(np.searchsorted(stock.bar_sessions, today))
-        earlier = np.unique(stock.bar_sessions[:today_start])
-        first = earlier[-(sessions - 1) :][:1] if sessions > 1 else []
+        # Only for earlier days: sorting every earlier session on each call slowed backtests down.
+        first = np.unique(stock.bar_sessions[:today_start])[-(sessions - 1) :][:1] if sessions > 1 else []
         start = int(np.searchsorted(stock.bar_sessions, first[0])) if len(first) else today_start
         found = stock.bars.iloc[start : max(start, end)]
         if self._clock.now().time() < time.fromisoformat(levels.PREMARKET_USABLE_FROM):

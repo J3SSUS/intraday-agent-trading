@@ -7,7 +7,7 @@ is not a signal. The reference stop is the middle of the range.
 
 from typing import Literal
 
-import pandas as pd
+import numpy as np
 
 from trading_desk.core.config import Trading
 from trading_desk.features.market_view import MarketView
@@ -29,11 +29,13 @@ class Orb:
         low = view.value(symbol, f"or{self._minutes}_low")
         if high is None or low is None:
             return None
-        regular = view.bars(symbol).query("period == 'regular'")
-        if regular.empty:
+        bars = view.bars(symbol)
+        regular = (bars["period"] == "regular").to_numpy()
+        if not regular.any():
             return None
-        range_end = regular["ts"].iloc[0] + pd.Timedelta(minutes=self._minutes)
-        closes = regular.loc[regular["ts"] >= range_end, "close"]
-        if closes.empty or not closes.iloc[-1] > high or (closes.iloc[:-1] > high).any():
+        ts = bars["ts"].to_numpy()[regular]
+        range_end = ts[0] + np.timedelta64(self._minutes, "m")
+        closes = bars["close"].to_numpy()[regular][ts >= range_end]
+        if len(closes) == 0 or not closes[-1] > high or (closes[:-1] > high).any():
             return None
-        return SignalOut(symbol, reference_price=float(closes.iloc[-1]), reference_stop=(high + low) / 2)
+        return SignalOut(symbol, reference_price=float(closes[-1]), reference_stop=(high + low) / 2)
