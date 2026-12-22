@@ -28,6 +28,7 @@ from trading_desk.execution.simulator import Cancelled, Exited, Filled, MinuteSo
 from trading_desk.features.market_view import MarketView
 from trading_desk.risk.engine import RiskEngine
 from trading_desk.risk.models import AccountState, Position, RiskDecision
+from trading_desk.slots.base import Signal
 
 BAR = timedelta(minutes=5)
 
@@ -118,6 +119,8 @@ class _Day:
 
 
 class Backtest:
+    """`signal` replaces the card's signal. Everything else is still the card's."""
+
     def __init__(
         self,
         card: Card,
@@ -125,9 +128,10 @@ class Backtest:
         calendar: pd.DataFrame,
         bad_sessions: frozenset[tuple[str, date]],
         minutes: MinuteSource | None = None,
+        signal: Signal | None = None,
     ) -> None:
         self._trading, self._calendar = trading, calendar
-        self._chain = Chain(card, trading)
+        self._chain = Chain(card, trading, signal)
         self._risk = RiskEngine(trading.risk, trading.costs, bad_sessions)
         self._simulator = Simulator(trading.costs, minutes)
         self._slippage = trading.costs.slippage_pct_per_side / 100

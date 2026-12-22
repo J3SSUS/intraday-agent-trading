@@ -1,0 +1,6 @@
+# Every card tried, counted by the deflated Sharpe. Written by `python -m trading_desk.eval`.
+# Never remove an entry: a card that failed was still a trial. Random entries and SPY are not trials.
+- card: v0-base
+  run: 20261221-212729
+  sessions: 2491
+  daily_sharpe: -0.030293448354205763

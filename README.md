@@ -1,6 +1,6 @@
 # Trading Desk: a variant lab for intraday trading with agents
 
-_Status: design, with the first data checks done (December 18, 2026). The trading engine is not built yet._
+_Status: stage 0 done (December 21, 2026). The data, the backtest engine and base V0 are built. **V0 has no edge:** it loses money after costs and is not distinguishable from random entries. See the [stage 0 report](docs/reports/stage-0.md). Next: selection and signal variants (stage 1). Nothing trades yet, not even in paper._
 
 **Technical details, diagrams and costs:** [docs/technical-design.md](docs/technical-design.md). **Decisions and check results:** [DECISIONS.md](DECISIONS.md).
 

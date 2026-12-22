@@ -1,0 +1,8 @@
+# Cash dividends missing in Alpaca, reviewed by hand. See DECISIONS.md, E3: how V0 is judged.
+# They are added when dividends are read. An entry that Alpaca also has is an error: remove it here.
+- symbol: SPY
+  ex_date: 2018-06-15
+  amount: 1.2456            # US$ per share, as published, rounded to 4 decimals
+  sources:
+    - https://www.digrin.com/stocks/detail/SPY/
+    - https://www.slickcharts.com/symbol/SPY/dividend

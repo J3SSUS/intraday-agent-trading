@@ -24,7 +24,7 @@ from trading_desk.engine.card import Card
 from trading_desk.features.market_view import MarketView
 from trading_desk.risk.models import EntryProposal
 from trading_desk.slots import registry
-from trading_desk.slots.base import ContextOut, ExitOut, FilterOut, SignalOut
+from trading_desk.slots.base import ContextOut, ExitOut, FilterOut, Signal, SignalOut
 
 
 @dataclass(frozen=True)
@@ -52,10 +52,12 @@ class Candidate:
 
 
 class Chain:
-    def __init__(self, card: Card, trading: Trading) -> None:
+    """`signal` replaces the card's signal, for a benchmark that no card may name (random entries)."""
+
+    def __init__(self, card: Card, trading: Trading, signal: Signal | None = None) -> None:
         slots = card.slots
         self._selection = registry.build("selection", slots["selection"], trading)
-        self._signal = registry.build("signal", slots["signal"], trading)
+        self._signal = registry.build("signal", slots["signal"], trading) if signal is None else signal
         self._context = registry.build("context", slots["context"], trading)
         self._exit = registry.build("exit", slots["exit"], trading)
         self._filters = [
