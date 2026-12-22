@@ -188,3 +188,19 @@ Rules of spec 02 (`specs/02-backtest-engine-v0.md`), written before the code.
 - **Exit reason:** 4,806 `stop`, 3,327 `flat_by` and 1,943 `target`. No `daily_loss`.
 - **Resolved by:** 10,073 `5min`, 3 `1min` and no `assumed_stop`. Only 3 bars touched both the stop and the target, and the 1-min bars settled all 3 (all `target`).
 - **For spec 03:** the 25% position limit reduced 9,917 of the 10,076 trades (98%). V0 almost never risks the 0.5% its sizing asks for, so its results reflect the position limit more than the risk per trade.
+
+## E3: how V0 is judged (December 21, 2026)
+
+Rules of spec 03 (`specs/03-stage-0-report.md`), written before the code and before any random run.
+
+**V0's result was already known when these rules were written:** US$100,000 became US$66,398 (-33.6%), with a mean of about -0.04 R per trade. Only its comparison with random entries was unknown. The first condition below was therefore already unlikely to be met, and the report says so.
+
+- **The rule for "the base has an edge".** Both conditions are needed, with 90% intervals (from the 5th to the 95th percentile):
+  1. V0's mean R is above zero: the low end of its interval is above zero.
+  2. V0's mean R minus that of random entries is above zero: the low end of that interval is above zero.
+
+  Beating random entries while losing money is not an edge. The intervals come from 10,000 resamples of blocks of 10 sessions with a fixed seed, using the same resampled sessions for V0 and random entries. SPY is shown as a reference and is not a condition: it is always invested, and V0 only for a few hours a day.
+- **How random entries are drawn.** Each stock fires on a random share of its sessions, equal to V0's share for that stock. The time and the stop distance, in widths of the 15-min range, are copied together from a random V0 signal; on 13:00 closes, from V0's signals on short sessions. Exit, sizing, queue, risk engine and simulator are V0's own. There are 20 fixed seeds.
+- **Random entries and SPY do not count as trials.** They are benchmarks, not strategies that could be chosen. The trials used by the deflated Sharpe are the cards listed in `variants/trials.yaml`, which starts with V0 alone.
+- **The missing SPY dividend of June 15, 2018 is US$1.2456 per share,** added from a reviewed file, `config/dividends_review.yaml`. Written into the downloaded table, the next download would remove it. The amount is rounded to four decimals and comes from two secondary sources: https://www.digrin.com/stocks/detail/SPY/ and https://www.slickcharts.com/symbol/SPY/dividend. This closes the gap noted in E2 for the development period.
+- **MLflow stores its runs in local SQLite,** `mlruns/mlflow.db`, instead of the files named in the design. SQLite is its default since version 3.7, and the file store is being phased out. There is still no server.

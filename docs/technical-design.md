@@ -383,7 +383,7 @@ Estimate for 21 market days per month, all on `fast`. **These are sizing assumpt
 | LLM | LangChain's `init_chat_model` with `langchain-openai` and `langchain-anthropic`; LangGraph for 3C | The same call works for both providers and inside the graph. See "Switching providers" |
 | Output format | Pydantic + `with_structured_output` | The agent's card is always valid |
 | ML | LightGBM, scikit-learn | Model 5D and calibration |
-| Experiments | Local MLflow (file-based, no server) | Many backtest runs with parameters and metrics to compare |
+| Experiments | Local MLflow (SQLite in `mlruns/mlflow.db`, no server) | Many backtest runs with parameters and metrics to compare |
 | Dashboard | Streamlit | Decisions, agent messages, P&L, metrics and kill switch |
 | CI | GitHub Actions | Tests on every push to `main`; evals only when prompts change |
 
