@@ -12,20 +12,70 @@ An open position is then checked in every bar, starting with the entry bar itsel
 
 - **stop**, when the bar's low touches it: the exit is at the worse of the stop and the bar's open, so a
   gap through the stop exits at the open, less slippage;
-- **target**, when the bar's high touches it: the exit is at the target, less slippage;
-- **both in one bar**: the stop is assumed (`assumed_stop`). Step 11 asks the 1-min bars first.
+- **target**, when the bar's high touches it: the exit is at the target, less slippage, even on a gap
+  above it;
+- **both in one bar**: the 1-min bars of that bar say which came first (`1min`), and a gap through the
+  stop inside them exits at that minute's open. With no 1-min bars, or a single 1-min bar that touches
+  both, the stop is assumed (`assumed_stop`).
 
-Prices are split-adjusted, like the bars.
+Prices are split-adjusted, like the bars, except when comparing with 1-min bars: those are compared in
+real prices (price × `split_factor`), because each month of them is adjusted only to its own end.
+The 1-min bars never change a signal or an entry: they only settle these exits.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Literal
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Literal, Protocol
 
 import pandas as pd
 
-from trading_desk.core.config import Costs
+from trading_desk.core.config import Costs, History
+from trading_desk.data.history import load_bars
 from trading_desk.features.market_view import MarketView
+
+BAR = timedelta(minutes=5)
+PRICES = ["open", "high", "low", "close"]
+
+
+class MinuteSource(Protocol):
+    def inside(self, symbol: str, start: datetime) -> pd.DataFrame:
+        """The 1-min bars of the 5-min bar that starts at `start`, in real prices, oldest first."""
+        ...
+
+
+class MinuteBars:
+    """1-min bars from the store, read one month at a time through `load_bars` and kept in memory."""
+
+    def __init__(self, root: Path, history: History) -> None:
+        self._root, self._history = root, history
+        self._months: dict[tuple[str, str], pd.DataFrame] = {}
+
+    def inside(self, symbol: str, start: datetime) -> pd.DataFrame:
+        month = self._month(symbol, start.date())
+        return month[(month["ts"] >= start) & (month["ts"] < start + BAR)].reset_index(drop=True)
+
+    def _month(self, symbol: str, day: date) -> pd.DataFrame:
+        key = (symbol, f"{day:%Y-%m}")
+        if key not in self._months:
+            self._months[key] = self._read(symbol, day)
+        return self._months[key]
+
+    def _read(self, symbol: str, day: date) -> pd.DataFrame:
+        first = max(day.replace(day=1), self._history.start)
+        following = (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+        last = min(following, self._history.locked_from) - timedelta(days=1)
+        try:
+            bars = load_bars(self._root, self._history, [symbol], "1min", first, last)
+        except ValueError as error:
+            # A month with no sessions, or no 1-min bars stored for this stock: the stop is assumed.
+            if str(error).startswith(("no bars stored", "no trading sessions")):
+                return pd.DataFrame(columns=["ts", *PRICES])
+            raise
+        real = bars[["ts"]].copy()
+        for column in PRICES:
+            real[column] = bars[column] * bars["split_factor"]
+        return real
 
 
 @dataclass(frozen=True)
@@ -62,7 +112,7 @@ class Exited:
     time: datetime  # start of the bar where the stop or the target was touched
     price: float  # slippage included
     reason: Literal["stop", "target"]
-    resolved_by: Literal["5min", "assumed_stop"]  # "assumed_stop" when the bar touched both
+    resolved_by: Literal["5min", "1min", "assumed_stop"]  # "1min" or "assumed_stop" when it touched both
 
 
 Event = Filled | Cancelled | Exited
@@ -75,8 +125,10 @@ class _Open:
 
 
 class Simulator:
-    def __init__(self, costs: Costs) -> None:
+    def __init__(self, costs: Costs, minutes: MinuteSource | None = None) -> None:
+        """Without `minutes`, every bar that touches both the stop and the target assumes the stop."""
         self._slippage = costs.slippage_pct_per_side / 100
+        self._minutes = minutes
         self._pending: list[Order] = []
         self._open: list[_Open] = []
 
@@ -146,13 +198,37 @@ class Simulator:
     def _touched(self, filled: Filled, bar) -> Exited | None:
         order, start = filled.order, bar.ts.to_pydatetime()
         hit_stop, hit_target = bar.low <= order.stop, bar.high >= order.target
+        if hit_stop and hit_target:
+            return self._settle_with_minutes(filled, start, float(bar.open))
         if hit_stop:
-            # On a gap through the stop, the stop order fills at the market price: the open.
-            price = min(order.stop, float(bar.open)) * (1 - self._slippage)
-            return Exited(filled, start, price, "stop", "assumed_stop" if hit_target else "5min")
+            return self._stop(filled, start, float(bar.open), "5min")
         if hit_target:
-            return Exited(filled, start, order.target * (1 - self._slippage), "target", "5min")
+            return self._target(filled, start, "5min")
         return None
+
+    def _settle_with_minutes(self, filled: Filled, start: datetime, open_: float) -> Exited:
+        """Which came first inside a 5-min bar that touched both, in real prices."""
+        order = filled.order
+        minutes = pd.DataFrame() if self._minutes is None else self._minutes.inside(order.symbol, start)
+        stop, target = order.stop * order.split_factor, order.target * order.split_factor
+        for minute in minutes.itertuples():
+            hit_stop, hit_target = minute.low <= stop, minute.high >= target
+            if hit_stop and hit_target:
+                break
+            if hit_stop:
+                # A gap through the stop inside the bar exits at that minute's open.
+                return self._stop(filled, start, minute.open / order.split_factor, "1min")
+            if hit_target:
+                return self._target(filled, start, "1min")
+        return self._stop(filled, start, open_, "assumed_stop")
+
+    def _stop(self, filled: Filled, start: datetime, open_: float, resolved_by) -> Exited:
+        # On a gap through the stop, the stop order fills at the market price: the open.
+        price = min(filled.order.stop, open_) * (1 - self._slippage)
+        return Exited(filled, start, price, "stop", resolved_by)
+
+    def _target(self, filled: Filled, start: datetime, resolved_by) -> Exited:
+        return Exited(filled, start, filled.order.target * (1 - self._slippage), "target", resolved_by)
 
 
 def _in_time_order(events: list[Event]) -> list[Event]:
