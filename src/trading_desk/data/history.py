@@ -5,11 +5,14 @@ from pathlib import Path
 
 import duckdb
 import pandas as pd
+import yaml
 
-from trading_desk.core.config import History
+from trading_desk.core.config import ROOT, History
 from trading_desk.data.bars import Timeframe
-from trading_desk.data.corporate_actions import adjust_for_splits
+from trading_desk.data.corporate_actions import add_reviewed_dividends, adjust_for_splits
 from trading_desk.data.market_calendar import TZ, load_calendar, trading_sessions
+
+DIVIDENDS_REVIEW = ROOT / "config" / "dividends_review.yaml"
 
 
 class LockedPeriodError(RuntimeError):
@@ -105,6 +108,27 @@ def load_vix(
     dates = development_dates(load_calendar(root), history, start, end, final_evaluation=final_evaluation)
     vix = pd.read_parquet(root / "vix.parquet")
     return vix[vix["date"].isin(dates)].reset_index(drop=True)
+
+
+def load_dividends(
+    root: Path,
+    history: History,
+    start: date | None = None,
+    end: date | None = None,
+    *,
+    review: Path = DIVIDENDS_REVIEW,
+    final_evaluation: bool = False,
+) -> pd.DataFrame:
+    """Cash dividends by ex-date, with the reviewed ones that Alpaca misses.
+
+    `amount` is US$ per share as paid that day: it is not adjusted for later splits.
+    """
+    dates = development_dates(load_calendar(root), history, start, end, final_evaluation=final_evaluation)
+    if not dates:
+        raise ValueError("no trading sessions in that range")
+    reviewed = yaml.safe_load(review.read_text(encoding="utf-8")) or []
+    dividends = add_reviewed_dividends(pd.read_parquet(root / "dividends.parquet"), reviewed)
+    return dividends[dividends["ex_date"].between(dates[0], dates[-1])].reset_index(drop=True)
 
 
 def load_universe(

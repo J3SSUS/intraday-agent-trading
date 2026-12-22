@@ -70,6 +70,21 @@ def _table(rows: list[tuple], value: str) -> pd.DataFrame:
     return df.sort_values(["symbol", "ex_date", value]).reset_index(drop=True)
 
 
+def add_reviewed_dividends(dividends: pd.DataFrame, review: list[dict]) -> pd.DataFrame:
+    """Alpaca misses a few dividends. One that is already there is an error, so none is counted twice."""
+    for entry in review:
+        if not entry["sources"] or entry["amount"] <= 0:
+            raise ValueError(f"a reviewed dividend needs a positive amount and its sources: {entry}")
+    missing = _table([(x["symbol"], x["ex_date"], x["amount"]) for x in review], "amount")
+    both = pd.concat([dividends, missing], ignore_index=True)
+    # Alpaca may list two payments on one day, so only the reviewed ones have to be unique.
+    keys = list(zip(both["symbol"], both["ex_date"], strict=True))
+    repeated = sorted({f"{s} {d}" for s, d in keys[len(dividends) :] if keys.count((s, d)) > 1})
+    if repeated:
+        raise ValueError(f"reviewed dividends that are already in the table: {', '.join(repeated)}")
+    return both.sort_values(["symbol", "ex_date", "amount"]).reset_index(drop=True)
+
+
 def adjust_for_splits(bars: pd.DataFrame, splits: pd.DataFrame, as_of: date) -> pd.DataFrame:
     """Restate earlier bars in the share units of `as_of`.
 
