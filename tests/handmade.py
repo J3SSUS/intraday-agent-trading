@@ -61,9 +61,15 @@ def make_view(
                     "close": today["close"].iloc[-1],
                 }
             )
+    clock = SimulatedClock(start or at(TRADED[0], "09:30"))
+    view = MarketView(
+        clock, pd.concat(bars), pd.DataFrame(daily), make_calendar(early_closes), TRADED, frozenset()
+    )
+    return clock, view
+
+
+def make_calendar(early_closes=frozenset()) -> pd.DataFrame:
     rows = [
         {"date": f"{d}", "open": "09:30", "close": "13:00" if d in early_closes else "16:00"} for d in DAYS
     ]
-    calendar = build_calendar(rows, DAYS[0], DAYS[-1])
-    clock = SimulatedClock(start or at(TRADED[0], "09:30"))
-    return clock, MarketView(clock, pd.concat(bars), pd.DataFrame(daily), calendar, TRADED, frozenset())
+    return build_calendar(rows, DAYS[0], DAYS[-1])
