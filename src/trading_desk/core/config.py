@@ -89,6 +89,12 @@ class Risk(_Strict):
     max_position_pct: float = Field(gt=0, le=25.0)
 
 
+class Account(_Strict):
+    """The equity a backtest starts with, in real US$. No amount is written in the code."""
+
+    initial_equity: float = Field(gt=0, allow_inf_nan=False)
+
+
 class History(_Strict):
     """The locked period can start earlier, never later: that would release locked data."""
 
@@ -107,6 +113,7 @@ class Trading(_Strict):
     market: Market
     costs: Costs
     risk: Risk
+    account: Account
     history: History
 
 

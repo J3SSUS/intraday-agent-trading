@@ -15,6 +15,10 @@ from trading_desk.data.market_calendar import finished_sessions
 
 # One row per bar that should exist. Early closes and daylight saving come from the calendar.
 _GRID = {
+    "1min": """
+        SELECT session, 'regular' AS period,
+               unnest(generate_series(open, close - INTERVAL 1 MINUTE, INTERVAL 1 MINUTE)) AS slot
+        FROM sessions""",
     "5min": """
         SELECT session, 'premarket' AS period,
                unnest(generate_series(premarket_open, open - INTERVAL 5 MINUTE, INTERVAL 5 MINUTE)) AS slot
@@ -34,7 +38,7 @@ def check_bars(
     sessions = finished_sessions(calendar, now)  # noqa: F841 (DuckDB reads it by name)
     wanted = pd.DataFrame({"symbol": symbols})  # noqa: F841
     files = str(root / "bars" / timeframe / "*" / "*" / "bars.parquet")
-    slot = "ts" if timeframe == "5min" else "session"
+    slot = "session" if timeframe == "1day" else "ts"
     with duckdb.connect() as db:
         db.execute("SET TimeZone = 'America/New_York'")
         db.execute(

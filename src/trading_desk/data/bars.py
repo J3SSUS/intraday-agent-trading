@@ -19,8 +19,8 @@ from trading_desk.data.market_calendar import TZ, finished_sessions
 from trading_desk.data.store import write_table
 
 URL = "https://data.alpaca.markets/v2/stocks/{symbol}/bars"
-Timeframe = Literal["5min", "1day"]
-API_TIMEFRAME: dict[str, str] = {"5min": "5Min", "1day": "1Day"}
+Timeframe = Literal["1min", "5min", "1day"]
+API_TIMEFRAME: dict[str, str] = {"1min": "1Min", "5min": "5Min", "1day": "1Day"}
 COLUMNS = {
     "t": "ts",
     "o": "open",
@@ -70,7 +70,7 @@ def fetch_bars(client: HttpClient, symbol: str, timeframe: Timeframe, start: str
 def label_bars(
     rows: list[dict], timeframe: Timeframe, sessions: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.Series]:
-    """Add session and period, and drop after-hours bars, which nothing uses.
+    """Add session and period, and drop the bars that nothing uses: after-hours, and 1-min pre-market.
 
     Also returns the dates of the bars that fall on a day with no session, or before 04:00. They
     are dropped too, but they are not expected, so the quality report counts them.
@@ -93,6 +93,8 @@ def label_bars(
         off_calendar |= df["ts"] < df["premarket_open"]
         df["period"] = (df["ts"] < df["open_at"]).map({True: "premarket", False: "regular"})
         keep = ~off_calendar & (df["ts"] < df["close_at"])
+        if timeframe == "1min":
+            keep &= df["period"] == "regular"
     kept = df.loc[keep, SCHEMA.names].sort_values("ts", kind="stable").reset_index(drop=True)
     return kept, df.loc[off_calendar, "session"]
 

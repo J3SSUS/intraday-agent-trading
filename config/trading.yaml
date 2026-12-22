@@ -21,6 +21,9 @@ risk:
   max_open_positions: 3
   max_position_pct: 25.0
 
+account:
+  initial_equity: 100000     # US$. Carried from day to day in a backtest
+
 history:
   start: 2016-07-01          # after the period used to choose the base stocks
   locked_from: 2026-06-01    # from here on, not touched until the final evaluation

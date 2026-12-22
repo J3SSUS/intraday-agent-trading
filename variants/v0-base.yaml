@@ -1,0 +1,12 @@
+id: v0-base
+hypothesis: "Baseline: 15-min opening range breakout on the 10 fixed stocks, 2R target, 0.5% risk."
+extends: null
+slots:
+  selection: {impl: fixed_list}              # the stocks of universe.base in config/trading.yaml
+  signal:    {impl: orb, minutes: 15, max_entries_per_day: 1}
+  context:   {impl: none}
+  exit:      {impl: fixed_r, stop: reference, target_r: 2.0}
+  filters:   []                              # every filter must pass
+  sizing:    {impl: fixed_risk, risk_pct: 0.5}
+requires: []
+accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}   # validated, applied in E4.1

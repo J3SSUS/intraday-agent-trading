@@ -90,26 +90,41 @@ Each slot is an interface with several implementations. A variant is a YAML file
 ```yaml
 # variants/v0-base.yaml
 id: v0-base
-hypothesis: "Baseline: 15-min breakout on 10 fixed stocks."
+hypothesis: "Baseline: 15-min opening range breakout on the 10 fixed stocks, 2R target, 0.5% risk."
+extends: null
 slots:
-  selection:   {impl: fixed_list}
-  signal:      {impl: orb, minutes: 15}
-  context:     {impl: none}
-  exit:        {impl: fixed_r, stop: reference, target_r: 2.0}
-  filters:     []               # list: the trade must pass all of them
-  sizing:      {impl: fixed_risk, risk_pct: 0.5}
-requires: []                    # variants this one depends on
+  selection: {impl: fixed_list}              # the stocks of universe.base in config/trading.yaml
+  signal:    {impl: orb, minutes: 15, max_entries_per_day: 1}
+  context:   {impl: none}
+  exit:      {impl: fixed_r, stop: reference, target_r: 2.0}
+  filters:   []                              # list: the trade must pass all of them
+  sizing:    {impl: fixed_risk, risk_pct: 0.5}
+requires: []                                 # cards this one depends on, checked against variants/
 accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}
 ```
 
-A card that depends on another one declares it in `requires`. For example, 6B:
+A card that `extends` another one lists only the slots it changes, and is resolved into a complete card that is saved with each run. `filters` replaces the whole list of the extended card. The loader warns when a card changes more than one slot, and rejects a cycle of `extends`:
+
+```yaml
+# variants/v-4b-atr-exit.yaml
+id: v-4b-atr-exit
+extends: v0-base
+hypothesis: "..."
+slots:
+  exit: {impl: atr, ...}
+accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}
+```
+
+A card that depends on another one declares it in `requires`. For example, 6B extends the card of its probability filter, so it keeps that filter and changes only the sizing. A `prob_scaled` sizing with no filter that provides a probability is rejected on load:
 
 ```yaml
 id: v-6b-size-by-prob
+extends: v-5d-ml-filter         # its filters list has the ML model, which gives a probability
 hypothesis: "Risking more when the ML model gives a higher probability improves returns without increasing the maximum drawdown."
-requires: [5d]                  # needs an active probability filter
+requires: [v-5d-ml-filter]
 slots:
   sizing: {impl: prob_scaled, min_pct: 0.25, max_pct: 0.75}
+accept_if: {metric: net_return, min_improvement: 0.05, ci: 0.90}
 ```
 
 | Slot | Base | Variants |

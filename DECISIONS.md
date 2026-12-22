@@ -78,7 +78,7 @@ US$10 per month, enforced in code next to the US$0.20 daily cap. The expected sp
 **The locked period starts on June 1, 2026** (`history.locked_from`, which replaces `locked_months`). A fixed date does not move as days go by. It covers a little over 6 months as of today, and everything after it is locked too. Development goes from July 1, 2016 to May 29, 2026, the last session before it.
 
 - The code rejects a later date, so locked data cannot be released by editing the config.
-- `development_dates` in `src/trading_desk/data/history.py` is the only source of dates, and the readers go through it. Locked dates raise an error unless `final_evaluation=True`, reserved for E12. A test checks that no other package reads Parquet files.
+- `development_dates` in `src/trading_desk/data/history.py` is the only source of dates, and the readers go through it. Locked dates raise an error unless `final_evaluation=True`, reserved for E12. A test checks that no other package reads Parquet files. The one exception, added on December 21, 2026 in spec 02, is `src/trading_desk/engine/run_folder.py`: it writes the results of a run (`trades.parquet`, `decisions.parquet`) and never reads them, and a test checks that it has no reading call.
 - The quality report does cover the locked period, but reads only bar times, never prices or volume.
 - **Limitation:** the base stocks were chosen partly on their dollar volume in June to November 2026 (E0.14), so this period is not fully independent of the selection. Random entries on the same stocks remain the fair comparison.
 
@@ -94,7 +94,7 @@ US$10 per month, enforced in code next to the US$0.20 daily cap. The expected sp
 - **Pre-market gaps mostly mean that nobody traded,** not lost data. In 2016 BA, JNJ and WMT miss over 90% of the bars, and 187 stock-days have no pre-market at all. 2D and 4D must handle a missing or thin pre-market high. The difference between stocks and years also makes them uneven to compare.
 - **Overnight trading started on December 6, 2026.** Alpaca now sends bars from 21:00 to 04:00. They are counted in the report but not stored.
 - **Macro dates from FRED include revisions,** so some years show 13 or 14 dates for a monthly release. On December 18, 2026, CPI, employment, PPI and retail sales had no upcoming date.
-- **1-min bars are not downloaded yet.** Estimate: 0.45 GB for the regular session or 0.8 GB with pre-market, in 15 to 25 minutes or more.
+- **1-min bars were downloaded later** (December 20, 2026, below). Estimate at this point: 0.45 GB for the regular session or 0.8 GB with pre-market, in 15 to 25 minutes or more.
 
 ## E2.6: the 1B universe (December 18, 2026)
 
@@ -151,3 +151,40 @@ The view was walked every 5 minutes, from 09:35 to the time when everything is c
 - It was added before any strategy result was seen, because of the data and not of its effect on a result.
 - **1B must review this day for its own stocks:** the error affected most of the NYSE, not only these five.
 - Source: the SEC settlement with the NYSE (https://www.sec.gov/files/litigation/admin/2026/34-104934.pdf) and press reports of January 2023.
+
+## E2: 1-min bars (December 20, 2026)
+
+**Only the 10 base stocks, and only the regular session.** The simulator is their only user: they say whether the stop or the target was touched first inside a 5-min bar. Every position opens after 09:30 and is closed the same day, so the pre-market is not needed, and SPY is never traded. They do not change any signal or indicator.
+
+They have their own command, `uv run python -m trading_desk.data minutes`, because they take longer than the rest of the download.
+
+**Result** (January 4, 2016 to December 18, 2026): 10,706,787 bars in 363 MB, in 9 minutes.
+
+- **They match the 5-min bars exactly.** Over the development period, the 1.93 million regular-session 5-min bars were rebuilt from the 1-min ones: the same bars exist, with the same open, high, low, close and volume.
+- **Missing:** 0.06% of the minutes, at most 0.7% per stock and year. None are duplicated or out of session. A third are from October 25, 2021, already unusable. The rest are mostly the halts of March 2020, the gaps known from the 5-min bars, and minutes in which nobody traded.
+- **The simulator must not read a missing minute as lost data:** inside a 5-min bar that exists, it only means that there was no trade.
+
+## E3: backtest engine and base V0 (December 20, 2026)
+
+Rules of spec 02 (`specs/02-backtest-engine-v0.md`), written before the code.
+
+- **Signal queue.** When a bar gives more signals than there are free positions, the highest `rel_volume` goes first, then alphabetical order. It is a rule of the engine, the same for every variant, not a field of the card. Random order would add noise to every comparison, and the order of the config list would always favor the same stocks. The `rank` of each signal is saved.
+- **One entry per stock per day, on the first close above the range.** V0's `orb` fires only on the first 5-min close above `or15_high`. If that signal does not become an entry (vetoed, filtered, rejected or cancelled), there is no other chance that day for that stock. Re-entering, or firing again while the close stays above the range, would be a variant with its own hypothesis (`max_entries_per_day` already exists for it).
+- **An entry that opens past its stop or target is cancelled.** The entry is at the open of the next bar; if that open is already below the stop or above the target, nothing is filled and the decision is recorded as `cancelled_gap`. Entering and exiting at once would count trades that a real bracket order would not have made.
+- **A gap through the stop exits at the worse of the stop and the open,** less 0.02% slippage. A stop order fills at the market price, not at its own.
+- **The target exits at the target less 0.02% slippage, even on a gap above it** (user's decision, December 21, 2026). A real limit order would fill at the better open, but the backtest does not take that gain: erring against the strategy is safer than erring for it, and an intraday gap above the target is rare.
+- **Stop-or-target with 1-min bars is compared in real prices** (price × `split_factor`). `load_bars` adjusts each month of 1-min bars to the end of that month, while the 5-min bars are adjusted to the end of the run, so adjusted prices from the two could be in different share units after a split.
+- **Equity is carried from day to day,** starting from `account.initial_equity` in `config/trading.yaml` (US$100,000). Each day's `day_start_equity` is the previous one plus that day's P&L. Resetting to US$100,000 every day would make the drawdown unreal.
+- **One change to `MarketView`, for speed only** (user's approval, December 21, 2026), although spec 02 leaves `MarketView` out of scope. `bars()` sorted every earlier session on each call, even when only today's bars were asked for; that took about 40% of a backtest. It now does so only when `sessions` is above 1. The result is identical: the market view tests, the repeated-run test and a comparison of January 2020 against the run before the change check it.
+- **Two locks on 6B's probability,** so that no sizing slot can reach the 0.75% limit on its own:
+  1. On load, a card with `prob_scaled` sizing is rejected unless at least one filter provides a probability.
+  2. While running, only the chain writes `EntryProposal.probability`, taken from the filters: the lowest one if several give it. Sizing receives the probability but cannot set it.
+- **`max_entries_per_day` accepts only 1 for now.** `orb` fires only on the first close above the range, so any other value would load and be silently ignored. A card with 2 is rejected on load until a re-entry variant, with its own hypothesis, defines what a second entry means.
+
+**Result of V0 over the development period** (December 21, 2026; July 1, 2016 to May 29, 2026; commit `3c78b71`): `uv run python -m trading_desk.engine backtest variants/v0-base.yaml` ran with no network access in 7.8 minutes (470 s), and wrote the four files of the run folder. No returns or other metrics here: those are spec 03.
+
+- **14,852 signals and 10,076 trades,** on 2,473 sessions.
+- **Status:** 10,076 `filled` and 4,776 `rejected`, of which 4,632 for `max_open_positions`, 183 `after_last_entry`, 2 `max_position_pct` and 2 `max_daily_loss_pct`. No `cancelled_gap` and no `cancelled_close_all`: no entry opened past its stop or target, and the daily loss limit was never reached.
+- **Exit reason:** 4,806 `stop`, 3,327 `flat_by` and 1,943 `target`. No `daily_loss`.
+- **Resolved by:** 10,073 `5min`, 3 `1min` and no `assumed_stop`. Only 3 bars touched both the stop and the target, and the 1-min bars settled all 3 (all `target`).
+- **For spec 03:** the 25% position limit reduced 9,917 of the 10,076 trades (98%). V0 almost never risks the 0.5% its sizing asks for, so its results reflect the position limit more than the risk per trade.

@@ -328,12 +328,22 @@ def test_load_bars_adds_warmup_and_adjusts_for_splits(stored):
         load_bars(stored, HISTORY, ["AAPL", "MSFT"], "5min")
 
 
+# It writes a run's results and never reads them: checked below.
+RUN_FOLDER = ROOT / "src" / "trading_desk" / "engine" / "run_folder.py"
+READING_CALLS = ("read_parquet", "read_table", "parquetfile", "parquetdataset", "duckdb", "load_bars")
+
+
 def test_only_the_data_package_reads_parquet():
     """Any other module would be able to skip the lock."""
     src = ROOT / "src" / "trading_desk"
-    others = [f for f in src.rglob("*.py") if f.parent != src / "data"]
+    others = [f for f in src.rglob("*.py") if f.parent != src / "data" and f != RUN_FOLDER]
     assert others
     assert [f.name for f in others if "parquet" in f.read_text(encoding="utf-8").lower()] == []
+
+
+def test_the_run_folder_only_writes_parquet():
+    text = RUN_FOLDER.read_text(encoding="utf-8").lower()
+    assert [call for call in READING_CALLS if call in text] == []
 
 
 # --- VIX and macro dates ---
@@ -377,3 +387,19 @@ def test_macro_dates_are_stored_and_missing_upcoming_dates_reported(tmp_path):
     assert dates["date"].min() == date(2024, 1, 5)
     missing = macro.events_without_upcoming_date(dates, date(2024, 12, 1))
     assert missing == ["employment", "gdp", "pce", "ppi", "retail_sales"]
+
+
+def test_one_minute_bars_keep_only_the_regular_session(tmp_path, calendar):
+    write_if_changed(calendar, tmp_path / "calendar.parquet")
+    bars = {"1Min": [b for d in DAYS for b in full_day(d, minutes=1)]}
+    bars["1Min"] = [b for b in bars["1Min"] if b["t"] != bar("2024-11-27 10:07")["t"]]
+    assert download(FakeAlpaca(bars), tmp_path, calendar, "1min") == 2
+    stored = pd.concat(pd.read_parquet(p) for p in sorted((tmp_path / "bars" / "1min").rglob("*.parquet")))
+    assert set(stored["period"]) == {"regular"}
+    per_day = stored.groupby("session").size()
+    assert per_day[date(2024, 11, 26)] == 390
+    assert per_day[date(2024, 11, 29)] == 210  # closes at 13:00
+    totals, gaps = check_bars(tmp_path, calendar, ["AAPL"], "1min", NOW)
+    assert totals[["missing", "duplicated", "out_of_session"]].sum().tolist() == [1, 0, 0]
+    assert gaps["session"].tolist() == [pd.Timestamp("2024-11-27")]
+    assert download(FakeAlpaca(bars), tmp_path, calendar, "1min") == 0  # nothing left to request

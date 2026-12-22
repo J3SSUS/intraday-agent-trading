@@ -43,6 +43,7 @@ def test_the_repo_config_matches_the_design():
     assert s.trading.risk == Risk(
         max_loss_per_trade_pct=0.5, max_daily_loss_pct=2.0, max_open_positions=3, max_position_pct=25.0
     )
+    assert s.trading.account.initial_equity == 100_000
     assert s.trading.history.start == date(2016, 7, 1)
     assert s.trading.history.locked_from == date(2026, 6, 1)
     assert s.llm.daily_cap_usd == 0.20
@@ -89,6 +90,22 @@ def test_risk_limits_can_be_tightened(trading):
 def test_bad_settings_are_rejected(trading, section, change):
     trading[section].update(change)
     with pytest.raises((ValidationError, KeyError)):
+        Trading.model_validate(trading)
+
+
+@pytest.mark.parametrize("value", [-1, 0, float("nan"), float("inf"), "a lot"])
+def test_initial_equity_must_be_a_positive_amount(trading, value):
+    trading["account"]["initial_equity"] = value
+    with pytest.raises(ValidationError, match="initial_equity"):
+        Trading.model_validate(trading)
+
+
+def test_initial_equity_is_required(trading):
+    del trading["account"]["initial_equity"]
+    with pytest.raises(ValidationError, match="initial_equity"):
+        Trading.model_validate(trading)
+    del trading["account"]
+    with pytest.raises(ValidationError, match="account"):
         Trading.model_validate(trading)
 
 
