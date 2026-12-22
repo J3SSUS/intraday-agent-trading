@@ -18,6 +18,13 @@ An open position is then checked in every bar, starting with the entry bar itsel
   stop inside them exits at that minute's open. With no 1-min bars, or a single 1-min bar that touches
   both, the stop is assumed (`assumed_stop`).
 
+Closing everything (`close_all`, when the risk engine says so) cancels every pending entry
+(`cancelled_close_all`) and closes every position, less slippage:
+
+- **flat_by**: at the close of the bar that has just ended, the 15:50 bar (12:50 on a 13:00 close);
+- **daily_loss**: at the open of the next bar, before any stop or target in it. If it is already time to
+  be flat, there is no next bar in the session, and it closes at the close like flat_by.
+
 Prices are split-adjusted, like the bars, except when comparing with 1-min bars: those are compared in
 real prices (price × `split_factor`), because each month of them is adjusted only to its own end.
 The 1-min bars never change a signal or an entry: they only settle these exits.
@@ -31,6 +38,7 @@ from typing import Literal, Protocol
 import pandas as pd
 
 from trading_desk.core.config import Costs, History
+from trading_desk.core.session import SessionTimes
 from trading_desk.data.history import load_bars
 from trading_desk.features.market_view import MarketView
 
@@ -101,17 +109,17 @@ class Filled:
 @dataclass(frozen=True)
 class Cancelled:
     order: Order
-    time: datetime  # start of the bar whose open was past the stop or the target
-    open: float
-    reason: Literal["cancelled_gap"] = "cancelled_gap"
+    time: datetime  # the gap: start of the bar whose open was past a level; close all: the bar close
+    open: float | None  # the open that caused a gap; None when everything was closed
+    reason: Literal["cancelled_gap", "cancelled_close_all"] = "cancelled_gap"
 
 
 @dataclass(frozen=True)
 class Exited:
     position: Filled
-    time: datetime  # start of the bar where the stop or the target was touched
+    time: datetime  # start of the bar where it exited
     price: float  # slippage included
-    reason: Literal["stop", "target"]
+    reason: Literal["stop", "target", "flat_by", "daily_loss"]
     resolved_by: Literal["5min", "1min", "assumed_stop"]  # "1min" or "assumed_stop" when it touched both
 
 
@@ -122,6 +130,7 @@ Event = Filled | Cancelled | Exited
 class _Open:
     filled: Filled
     checked_until: datetime | None = field(default=None)  # start of the last bar already checked
+    closing_from: datetime | None = None  # after the daily loss limit: exit at the first open from here
 
 
 class Simulator:
@@ -181,10 +190,33 @@ class Simulator:
             return Cancelled(order, start, open_)
         return Filled(order, start, open_ * (1 + self._slippage))
 
+    def close_all(
+        self, view: MarketView, times: SessionTimes, now: datetime, reason: Literal["flat_by", "daily_loss"]
+    ) -> list[Event]:
+        """Cancel every pending entry, and close every position now or at the next open.
+
+        Called at a bar close after `on_bar_close`, so the positions have been checked up to that bar.
+        """
+        events: list[Event] = [Cancelled(order, now, None, "cancelled_close_all") for order in self._pending]
+        self._pending = []
+        if now < times.flat_by:
+            for position in self._open:
+                position.closing_from = position.closing_from or now
+            return events
+        for position in self._open:
+            bars = _regular(view.bars(position.filled.order.symbol))
+            last = bars.iloc[-1]
+            price = float(last["close"]) * (1 - self._slippage)
+            events.append(Exited(position.filled, last["ts"].to_pydatetime(), price, reason, "5min"))
+        self._open = []
+        return _in_time_order(events)
+
     def _exit(self, view: MarketView, position: _Open) -> Exited | None:
         """Check every finished bar not checked yet, from the entry bar on."""
         filled = position.filled
         bars = view.bars(filled.order.symbol)
+        if position.closing_from is not None:
+            return self._close_at_open(position, bars)
         new = bars[(bars["period"] == "regular") & (bars["ts"] >= filled.time)]
         if position.checked_until is not None:
             new = new[new["ts"] > position.checked_until]
@@ -194,6 +226,15 @@ class Simulator:
             if exit_ is not None:
                 return exit_
         return None
+
+    def _close_at_open(self, position: _Open, bars: pd.DataFrame) -> Exited | None:
+        after = _regular(bars)
+        after = after[after["ts"] >= position.closing_from]
+        if after.empty:
+            return None
+        bar = after.iloc[0]
+        price = float(bar["open"]) * (1 - self._slippage)
+        return Exited(position.filled, bar["ts"].to_pydatetime(), price, "daily_loss", "5min")
 
     def _touched(self, filled: Filled, bar) -> Exited | None:
         order, start = filled.order, bar.ts.to_pydatetime()
@@ -229,6 +270,10 @@ class Simulator:
 
     def _target(self, filled: Filled, start: datetime, resolved_by) -> Exited:
         return Exited(filled, start, filled.order.target * (1 - self._slippage), "target", resolved_by)
+
+
+def _regular(bars: pd.DataFrame) -> pd.DataFrame:
+    return bars[bars["period"] == "regular"]
 
 
 def _in_time_order(events: list[Event]) -> list[Event]:

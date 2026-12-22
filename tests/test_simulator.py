@@ -10,10 +10,13 @@ from handmade import TRADED, at, make_view
 
 from trading_desk.core.clock import NEW_YORK
 from trading_desk.core.config import load_settings
+from trading_desk.core.session import SessionTimes
 from trading_desk.data.bars import bars_path
 from trading_desk.data.market_calendar import build_calendar
 from trading_desk.data.store import write_if_changed
 from trading_desk.execution.simulator import Cancelled, Exited, Filled, MinuteBars, Order, Simulator
+from trading_desk.risk.engine import RiskEngine
+from trading_desk.risk.models import AccountState, Position
 
 COSTS = load_settings().trading.costs
 DAY = TRADED[0]
@@ -342,3 +345,112 @@ def test_minute_bars_never_reads_the_locked_period(store):
     """April is cut at the day before locked_from, so the month loads without touching locked dates."""
     day = date(2024, 4, 16)
     assert len(MinuteBars(store, HISTORY).inside("AAPL", at(day, "10:30"))) == 5
+
+
+# Closing everything: flat_by and the daily loss limit
+
+
+def times(close="16:00"):
+    """The session times of DAY: flat by 15:55, or 12:55 on a 13:00 close."""
+    flat_by = "12:55" if close == "13:00" else "15:55"
+    last_entry = "12:30" if close == "13:00" else "15:30"
+    return SessionTimes(DAY, at(DAY, "09:30"), at(DAY, close), at(DAY, last_entry), at(DAY, flat_by))
+
+
+def walk(simulator, clock, view, start, end):
+    """Every event of the bar closes from `start` to `end`."""
+    events = []
+    for ts in pd.date_range(f"{DAY} {start}", f"{DAY} {end}", freq="5min", tz=NEW_YORK):
+        clock.advance_to(ts.to_pydatetime())
+        events += simulator.on_bar_close(view)
+    return events
+
+
+def test_a_normal_day_closes_everything_at_the_close_of_the_1550_bar():
+    clock, view = make_view(
+        {"AAPL": {DAY: {"15:50": {"close": 100.3}, "15:55": {"open": 90.0, "low": 89.0}}}}
+    )
+    simulator = Simulator(COSTS)
+    simulator.submit(order())
+    walk(simulator, clock, view, "10:00", "15:55")
+    late = order(signal="15:55")
+    simulator.submit(late)  # still waiting for its entry bar
+    events = simulator.close_all(view, times(), clock.now(), "flat_by")
+    cancelled, exited = sorted(events, key=lambda e: isinstance(e, Exited))
+    assert (cancelled.order, cancelled.reason, cancelled.open) == (late, "cancelled_close_all", None)
+    assert (exited.reason, exited.time, exited.resolved_by) == ("flat_by", at(DAY, "15:50"), "5min")
+    assert exited.price == pytest.approx(100.3 * (1 - SLIPPAGE))
+    assert simulator.positions == () and simulator.pending == ()
+
+
+def test_a_short_session_closes_at_the_close_of_the_1250_bar():
+    clock, view = make_view({"AAPL": {DAY: {"12:50": {"close": 100.2}}}}, early_closes={DAY})
+    simulator = Simulator(COSTS)
+    simulator.submit(order())
+    walk(simulator, clock, view, "10:00", "12:55")
+    (exited,) = simulator.close_all(view, times("13:00"), clock.now(), "flat_by")
+    assert (exited.reason, exited.time) == ("flat_by", at(DAY, "12:50"))
+    assert exited.price == pytest.approx(100.2 * (1 - SLIPPAGE))
+
+
+def account(simulator, view, equity=100_000.0):
+    """The account the backtest will build in step 13, with the last close of each position."""
+    positions = tuple(
+        Position(
+            p.order.symbol,
+            p.order.shares,
+            p.price,
+            p.order.stop,
+            p.order.target,
+            float(view.bars(p.order.symbol)["close"].iloc[-1]),
+            p.order.planned_risk,
+            None,
+        )
+        for p in simulator.positions
+    )
+    return AccountState(equity, equity, 0.0, positions, (), halted=False)
+
+
+def test_a_day_that_reaches_2_percent_closes_everything_at_the_next_open():
+    """1,000 shares bought at about 100 that close at 97.9 lose more than 2% of US$100,000."""
+    falls = {"10:30": {"low": 97.8, "close": 97.9}, "10:35": {"open": 97.5, "low": 94.0}}
+    clock, view = make_view({"AAPL": {DAY: falls}})
+    simulator = Simulator(COSTS)
+    simulator.submit(Order("AAPL", 1000, 95.0, 110.0, at(DAY, "09:55"), 1.0, 5000.0))
+    risk = RiskEngine(load_settings().trading.risk, COSTS, frozenset())
+    walk(simulator, clock, view, "10:00", "10:30")
+    assert risk.close_all_reason(account(simulator, view), times(), clock.now()) is None
+    clock.advance_to(at(DAY, "10:35"))
+    assert simulator.on_bar_close(view) == []
+    reason = risk.close_all_reason(account(simulator, view), times(), clock.now())
+    assert reason == "daily_loss"
+    simulator.submit(order(signal="10:35"))
+    (cancelled,) = simulator.close_all(view, times(), clock.now(), reason)
+    assert cancelled.reason == "cancelled_close_all"
+    assert len(simulator.positions) == 1  # it waits for the next open
+    clock.advance_to(at(DAY, "10:40"))
+    (exited,) = simulator.on_bar_close(view)
+    # At the 10:35 open, before that bar falls to the stop at 95.
+    assert (exited.reason, exited.time) == ("daily_loss", at(DAY, "10:35"))
+    assert exited.price == pytest.approx(97.5 * (1 - SLIPPAGE))
+    assert simulator.positions == ()
+
+
+def test_the_daily_loss_at_the_last_bar_closes_at_the_close():
+    """There is no next open in the session, so it closes like flat_by but keeps its reason."""
+    clock, view = make_view({"AAPL": {DAY: {"15:50": {"close": 99.6}}}})
+    simulator = Simulator(COSTS)
+    simulator.submit(order())
+    walk(simulator, clock, view, "10:00", "15:55")
+    (exited,) = simulator.close_all(view, times(), clock.now(), "daily_loss")
+    assert (exited.reason, exited.time) == ("daily_loss", at(DAY, "15:50"))
+    assert exited.price == pytest.approx(99.6 * (1 - SLIPPAGE))
+
+
+def test_closing_twice_does_nothing_more():
+    clock, view = make_view({})
+    simulator = Simulator(COSTS)
+    simulator.submit(order())
+    walk(simulator, clock, view, "10:00", "15:55")
+    assert len(simulator.close_all(view, times(), clock.now(), "flat_by")) == 1
+    assert simulator.close_all(view, times(), clock.now(), "flat_by") == []
