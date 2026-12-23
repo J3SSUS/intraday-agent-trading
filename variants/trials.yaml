@@ -16,3 +16,7 @@
   run: 20261222-221209
   sessions: 2491
   daily_sharpe: -0.26451569160754446
+- card: v-2d-level-breakout
+  run: 20261222-221848
+  sessions: 2491
+  daily_sharpe: -0.062177273942889875
