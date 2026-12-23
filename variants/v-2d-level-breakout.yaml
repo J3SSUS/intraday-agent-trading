@@ -1,0 +1,7 @@
+id: v-2d-level-breakout
+hypothesis: "Crossing the higher of yesterday's high and the pre-market high draws more buyers than crossing the opening range, because more traders watch that level."
+extends: v0-base
+slots:
+  signal: {impl: level_breakout, max_entries_per_day: 1}
+requires: []
+accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}

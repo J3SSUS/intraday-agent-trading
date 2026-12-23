@@ -12,6 +12,7 @@ uv run ruff check . && uv run ruff format .
 uv run python -m trading_desk.data download   # resumable; then: quality
 uv run python -m trading_desk.data minutes    # 1-min bars of the base stocks, for the simulator
 uv run python -m trading_desk.data universe   # the 500 stocks of each month, for 1B
+uv run python -m trading_desk.eval compare variants/<card>.yaml   # a committed card against V0; records the trial
 ```
 
 ## Rules

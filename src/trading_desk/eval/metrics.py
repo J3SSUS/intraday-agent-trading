@@ -43,6 +43,12 @@ def daily_returns(equity: pd.Series, initial_equity: float) -> pd.Series:
     return (equity / start - 1).rename("return")
 
 
+def gross_pnl(trades: pd.DataFrame, slippage: float) -> pd.Series:
+    """P&L of the same trades, with the same shares, if every fill had been at the price before slippage."""
+    entry, exit_ = trades["entry_price"] / (1 + slippage), trades["exit_price"] / (1 - slippage)
+    return trades["shares"] * trades["split_factor"] * (exit_ - entry)
+
+
 def net_return(returns: np.ndarray) -> np.ndarray:
     return np.prod(1 + np.asarray(returns), axis=-1) - 1
 

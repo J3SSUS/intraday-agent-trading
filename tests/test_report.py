@@ -32,7 +32,7 @@ def make_run(number, move=0.0, seed=None, commit="abc"):
     pnl = 100 * (exit_ - entry)
     trades = pd.DataFrame(
         {
-            "session": SESSIONS, "symbol": "AAPL", "entry_price": entry, "exit_price": exit_,
+            "session": SESSIONS, "symbol": "AAPL", "entry_price": entry, "exit_price": exit_, "stop": 49.0,
             "split_factor": 1.0, "shares": 100, "exit_reason": ["stop", "target", "flat_by"] * 20,
             "actual_risk": 100.0, "pnl": pnl, "r_multiple": pnl / 100,
         }

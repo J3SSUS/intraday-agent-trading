@@ -1,0 +1,7 @@
+id: v-2b-orb30
+hypothesis: "A 30-min range gives fewer false breakouts than a 15-min one, and its wider stop lowers the slippage in R."
+extends: v0-base
+slots:
+  signal: {impl: orb, minutes: 30, max_entries_per_day: 1}
+requires: []
+accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}

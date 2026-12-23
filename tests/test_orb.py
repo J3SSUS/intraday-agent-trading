@@ -12,13 +12,13 @@ ORB = registry.build(
 )
 
 
-def signals(changes, times):
+def signals(changes, times, orb=ORB):
     """The signal at each bar close in `times`, or None."""
     clock, view = make_view({"AAPL": {DAY: changes}})
     out = {}
     for text in times:
         clock.advance_to(at(DAY, text))
-        out[text] = ORB.check(view, "AAPL")
+        out[text] = orb.check(view, "AAPL")
     return out
 
 
@@ -75,6 +75,33 @@ def test_the_next_day_is_a_new_chance():
     assert ORB.check(view, "AAPL") is None
     clock.advance_to(at(TRADED[1], "10:05"))
     assert ORB.check(view, "AAPL").reference_price == 101.0
+
+
+@pytest.mark.parametrize(
+    ("minutes", "fires_at", "price", "stop"),
+    [
+        (5, "09:40", 102.5, 100.5),  # range 99 to 102, from the first bar
+        (15, "09:55", 103.5, 100.0),  # 97 to 103, from the first three
+        (30, "10:05", 105.0, 99.5),  # 95 to 104, from the first six
+    ],
+)
+def test_each_length_uses_its_own_range(minutes, fires_at, price, stop):
+    """The same bars for the three (2A and 2B). Closes inside a range that is not over do not count."""
+    changes = {
+        "09:30": {"high": 102.0, "low": 99.0},
+        "09:35": {"high": 102.8, "close": 102.5},  # the first close above the 5-min range
+        "09:40": {"high": 103.0, "low": 97.0},
+        "09:50": {"high": 103.8, "close": 103.5},  # above the 15-min range
+        "09:55": {"high": 104.0, "low": 95.0},
+        "10:00": {"high": 105.5, "close": 105.0},  # above the 30-min range
+    }
+    params = {"impl": "orb", "minutes": minutes, "max_entries_per_day": 1}
+    orb = registry.build("signal", params, load_settings().trading)
+    times = ["09:35", "09:40", "09:45", "09:50", "09:55", "10:00", "10:05", "10:10", "15:55"]
+    found = {time: signal for time, signal in signals(changes, times, orb).items() if signal}
+    assert list(found) == [fires_at]
+    assert found[fires_at].reference_price == price
+    assert found[fires_at].reference_stop == pytest.approx(stop)
 
 
 @pytest.mark.parametrize(

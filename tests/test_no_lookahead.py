@@ -139,6 +139,22 @@ def test_every_value_is_compared_at_least_once(history):
     assert {name for (_, _, name), value in seen.items() if value is not None} >= NAMES
 
 
+def test_changing_the_premarket_changes_nothing_before_0946(history):
+    """The delayed pre-market of a day arrives at 09:46. What is known earlier cannot depend on it."""
+    five_min, daily, calendar = history
+    changed = five_min.copy()
+    early = (changed["session"] == LAST) & (changed["period"] == "premarket")
+    assert early.any()
+    changed.loc[early, ["open", "high", "low", "close", "vwap"]] *= 1.1
+    changed.loc[early, "volume"] *= 5
+    honest, other = (
+        snapshots(*build((bars, daily, calendar)), until=MOMENTS[-1]) for bars in (five_min, changed)
+    )
+    different = {(key[0], key[2]) for key in honest if honest[key] != other[key]}
+    assert different and min(moment for moment, _ in different) == at(LAST, "09:46")
+    assert (at(LAST, "09:46"), "premarket_high") in different
+
+
 def next_bar(tables, bars, daily):
     """VWAP of the bar that has not happened yet."""
     table = tables["vwap"]

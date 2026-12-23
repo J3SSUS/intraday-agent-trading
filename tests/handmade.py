@@ -1,8 +1,9 @@
 """Handmade bars for slot, chain and simulator tests: flat days that each test bends where it needs.
 
 Every regular 5-min bar is open 100, high 100.5, low 99.5, close 100, so the 15-min range is 99.5 to
-100.5 and its middle is 100. A test changes single bars by their start time in New York, or removes
-one with None.
+100.5 and its middle is 100. A bar's `vwap` is its close. A test changes single bars by their start
+time in New York, or removes one with None. There is no pre-market unless a change adds a bar before
+09:30.
 """
 
 from collections.abc import Mapping
@@ -28,15 +29,24 @@ def at(day: date, text: str) -> datetime:
 
 def day_bars(symbol: str, day: date, changes: Mapping[str, Mapping[str, float] | None], close: str = "16:00"):
     last = (pd.Timestamp(f"{day} {close}") - pd.Timedelta(minutes=5)).strftime("%H:%M")
+    early = [pd.Timestamp(f"{day} {text}", tz=NEW_YORK) for text in sorted(changes) if text < "09:30"]
     rows = []
-    for ts in pd.date_range(f"{day} 09:30", f"{day} {last}", freq="5min", tz=NEW_YORK):
+    for ts in [*early, *pd.date_range(f"{day} 09:30", f"{day} {last}", freq="5min", tz=NEW_YORK)]:
         change = changes.get(ts.strftime("%H:%M"), {})
         if change is None:
             continue
         bar = FLAT | dict(change)
-        rows.append({"symbol": symbol, "ts": ts, "session": day, "period": "regular", **bar})
+        bar.setdefault("vwap", bar["close"])
+        rows.append(
+            {
+                "symbol": symbol,
+                "ts": ts,
+                "session": day,
+                "period": "premarket" if ts in early else "regular",
+                **bar,
+            }
+        )
     out = pd.DataFrame(rows)
-    out["vwap"] = out["close"]
     out["split_factor"] = 1.0
     return out
 
@@ -51,6 +61,7 @@ def make_view(
             close = "13:00" if day in early_closes else "16:00"
             today = day_bars(symbol, day, changes.get(symbol, {}).get(day, {}), close)
             bars.append(today)
+            today = today[today["period"] == "regular"]
             daily.append(
                 {
                     "symbol": symbol,

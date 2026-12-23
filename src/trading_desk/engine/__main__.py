@@ -18,7 +18,7 @@ from trading_desk.data.market_calendar import load_calendar
 from trading_desk.data.store import DATA_DIR
 from trading_desk.engine.card import load_card
 from trading_desk.engine.replay import replay
-from trading_desk.engine.run_folder import RUNS, write_run
+from trading_desk.engine.run_folder import RUNS, git_commit, write_run
 from trading_desk.features.market_view import WARMUP_SESSIONS
 
 
@@ -43,6 +43,7 @@ def run(
             )
     began = time.perf_counter()
     started = started or datetime.now(NEW_YORK)
+    commit = git_commit()  # the code that runs, even if something is committed meanwhile
     card = load_card(card_path, trading)
     bad_sessions = load_bad_sessions() if bad_sessions is None else bad_sessions
     sessions = development_dates(load_calendar(root), history, start, end)
@@ -52,7 +53,7 @@ def run(
     seconds = time.perf_counter() - began
     folder = write_run(
         result, card, sessions[0], sessions[-1], trading.account.initial_equity, seconds,
-        started=started, runs=runs,
+        started=started, runs=runs, commit=commit,
     )  # fmt: skip
     return folder, len(result.trades), seconds
 

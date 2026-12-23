@@ -225,3 +225,43 @@ Rules of spec 03 (`specs/03-stage-0-report.md`), written before the code and bef
 - **V0 really risked 0.17% of the account per trade on average,** not the 0.5% it asks for, because the 25% position limit reduced 98.4% of its trades.
 - **Trials so far: 1.** The deflated Sharpe gives V0 a 6.8% probability of a true Sharpe above zero, with nothing to discount yet.
 - **V0 stays as it is.** It is the base that variants are measured against, not a strategy to trade. Any change suggested by this report would be a new variant, with its hypothesis and threshold written first, and would count as a trial.
+
+## E4: how the signal variants are judged (December 22, 2026)
+
+Rules of spec 04 (`specs/04-comparator-signal-variants.md`), written before the code and before any variant is run. V0's result was already known.
+
+- **Every E4 variant is measured against V0,** not against the current champion as the design says. The champion is chosen once, at the end of E4, so the order of the runs has no effect on the verdicts.
+- **The rule to pass.** Both conditions are needed, with 90% intervals:
+  1. The mean R improves on V0's by at least `min_improvement` (0.05), and the low end of the interval of the difference is above zero.
+  2. The variant's mean R is above zero: the low end of its interval is above zero.
+
+  V0 loses 0.039 R per trade, so improving by 0.05 R could leave almost nothing. Blocks, resamples and seed are those of spec 03, and V0 and the variant are compared on the same resampled sessions.
+- **The deflated Sharpe is shown with every trial counted, but it does not decide.** It warns about luck, and the locked period is the final check.
+- **2C, pullback to VWAP in a trend.** It fires on the first 5-min bar of the day that meets all three:
+  - Trend: each of the 6 previous bars closed above the VWAP known at its own close.
+  - Pullback: the bar's low is at or below the VWAP at its close.
+  - Rebound: the bar closes above that VWAP.
+
+  The reference stop is the low of the last 3 bars, including this one. The earliest signal is at 10:05. If any of the 6 bars is missing, there is no signal.
+- **2D, key level breakout.** The level is the higher of the previous day's high and the pre-market high. It fires on the first cross from 09:50 on: the previous bar closed at or below the level, and this one closes above it. Earlier crosses do not count and do not use up the day's chance. The reference stop is the low of the bar that crosses. With no pre-market bars, the level is the previous day's high. A thin pre-market is used as it is. With no previous day's high, there is no signal.
+- **A trial found to come from a code error is replaced by hand,** with a note in this file, and still counts as one: the hypothesis did not change.
+
+**Results of the four signal variants** (December 22, 2026; report in `docs/reports/stage-1.md`; July 1, 2016 to May 29, 2026, 2,491 sessions): **none passes the rule.** Neither condition is met by any of them.
+
+| Card | Mean R (90% interval) | Improvement on V0 (90% interval) | Mean R before slippage | Median stop distance | Trades | Net return |
+|---|---|---|---|---|---|---|
+| V0, for reference | -0.039 (-0.058 to -0.020) | | 0.036 | 0.56% | 10,076 | -33.6% |
+| 2B, 5 minutes | -0.059 (-0.077 to -0.040) | -0.020 (-0.036 to -0.004) | 0.029 | 0.47% | 11,843 | -50.0% |
+| 2B, 30 minutes | -0.031 (-0.052 to -0.011) | 0.007 (-0.007 to 0.022) | 0.036 | 0.62% | 8,865 | -26.7% |
+| 2C, pullback to VWAP | -0.332 (-0.349 to -0.314) | -0.293 (-0.316 to -0.269) | -0.003 | 0.12% | 10,261 | -61.6% |
+| 2D, key level breakout | -0.126 (-0.149 to -0.104) | -0.088 (-0.113 to -0.063) | 0.046 | 0.25% | 7,630 | -32.4% |
+
+- **Three are worse than V0, and one cannot be told apart from it.** For 2B with 5 minutes, 2C and 2D the whole interval of the difference is below zero. For 2B with 30 minutes it includes zero.
+- **All of them lose money after costs:** the whole interval of each mean R is below zero.
+- **Close stops make slippage decisive.** It takes about 0.33 R per trade from 2C and 0.17 R from 2D, against 0.075 R from V0. 2C has nothing to lose it from: before slippage its mean is about zero.
+- **2D's 0.046 R before slippage is not evidence of a better signal.** That difference with V0 has no interval, and the rule does not use it.
+- **Nothing is adjusted after seeing this.** A minimum stop distance would be a new variant, with its hypothesis and threshold written first, and would count as a trial.
+- **Trials so far: 5.** The deflated Sharpe is 0.0% for every card, V0 included. 2C's Sharpe is so far from the others that it raises the benchmark for all of them.
+- **In 2D, when the previous bar is missing, the last one that traded is used.** The rule above did not say it. It was settled before the run: a missing bar almost always means that nobody traded.
+- **159 of the 24,900 usable stock-days of the development period have no pre-market,** and there 2D used the previous day's high.
+- **The champion is not chosen yet.** That needs 1B, in the next spec.

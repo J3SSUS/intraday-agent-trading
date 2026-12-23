@@ -1,0 +1,7 @@
+id: v-2b-orb5
+hypothesis: "Entering on the breakout of the first 5 minutes catches more of the day's move than waiting 15, enough to pay for the higher slippage in R of a closer stop."
+extends: v0-base
+slots:
+  signal: {impl: orb, minutes: 5, max_entries_per_day: 1}
+requires: []
+accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}
