@@ -3,12 +3,16 @@
 It lives in git, one entry per card. Random entries and SPY are benchmarks, not trials.
 """
 
+from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from trading_desk.core.config import ROOT
+from trading_desk.data.runs import StoredRun
+from trading_desk.eval.metrics import daily_equity, daily_returns, daily_sharpe
 
 TRIALS = ROOT / "variants" / "trials.yaml"
 HEADER = """\
@@ -24,6 +28,18 @@ class Trial(BaseModel):
     run: str = Field(min_length=1)
     sessions: int = Field(gt=1)
     daily_sharpe: float = Field(allow_inf_nan=False)  # not annualized
+
+
+def trial_of(run: StoredRun, sessions: Sequence[date]) -> Trial:
+    """What the list keeps of a run."""
+    initial = run.info["initial_equity"]
+    returns = daily_returns(daily_equity(run.trades, sessions, initial), initial)
+    return Trial(
+        card=run.card["id"],
+        run=run.folder.name,
+        sessions=len(sessions),
+        daily_sharpe=float(daily_sharpe(returns)),
+    )
 
 
 def load_trials(path: Path = TRIALS) -> list[Trial]:

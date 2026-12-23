@@ -8,8 +8,9 @@ from test_engine_command import CARD, END, START, TRADING, backtest, root  # noq
 from test_market_view import DAYS
 
 from trading_desk.data.history import LockedPeriodError
+from trading_desk.data.runs import load_run
 from trading_desk.eval.compare import CompareError, check
-from trading_desk.eval.trials import Trial, record_trial
+from trading_desk.eval.trials import record_trial, trial_of
 
 VARIANT = """\
 id: v-test
@@ -52,7 +53,7 @@ def places(root, stored, tmp_path):  # noqa: F811
     commit(cards)
     runs, folder = stored
     trials = tmp_path / "trials.yaml"
-    record_trial(Trial(card="v0-base", run=folder.name, sessions=8, daily_sharpe=-0.03), trials)
+    record_trial(trial_of(load_run(folder, TRADING.history), DAYS[60:68]), trials)
     return {"card": cards / "v-test.yaml", "root": root, "runs": runs, "trials": trials}
 
 

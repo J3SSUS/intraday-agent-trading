@@ -14,7 +14,6 @@ from trading_desk.data.history import development_dates, load_bars
 from trading_desk.data.market_calendar import load_calendar
 from trading_desk.data.runs import load_run
 from trading_desk.engine.__main__ import run as run_card
-from trading_desk.eval.metrics import daily_equity, daily_returns, daily_sharpe
 from trading_desk.eval.stage1 import (
     REPORT,
     PremarketGaps,
@@ -24,15 +23,7 @@ from trading_desk.eval.stage1 import (
     render,
     write_report,
 )
-from trading_desk.eval.trials import Trial
-
-
-def trial_of(run, sessions):
-    returns = daily_returns(daily_equity(run.trades, sessions, 100_000.0), 100_000.0)
-    return Trial(
-        card=run.card["id"], run=run.folder.name, sessions=len(sessions),
-        daily_sharpe=float(daily_sharpe(returns)),
-    )  # fmt: skip
+from trading_desk.eval.trials import trial_of
 
 
 def variant(card, number, move, commit="abc"):
@@ -124,14 +115,9 @@ def test_it_warns_about_uncommitted_code():
     assert "Warning: some runs" in render(stage1(variant("v-x", 1, 0.0, commit="def-dirty")))
 
 
-def test_a_run_that_is_not_the_one_in_the_trials_is_refused():
-    runs = [make_run(0), GOOD]
-    trials = [trial_of(run, SESSIONS) for run in runs]
-    for wrong in ({"daily_sharpe": 0.5}, {"sessions": 59}, {"card": "v-other"}):
-        with pytest.raises(ValueError, match="does not agree with its trial"):
-            analyse(runs, [trials[0], trials[1].model_copy(update=wrong)], SESSIONS, TRADING, None, FAST)
+def test_v0_must_be_in_the_trials():
     with pytest.raises(ValueError, match="no v0-base"):
-        analyse(runs[1:], trials[1:], SESSIONS, TRADING, None, FAST)
+        analyse([GOOD], [trial_of(GOOD, SESSIONS)], SESSIONS, TRADING, None, FAST)
 
 
 # --- From the run folders ---
@@ -175,6 +161,13 @@ def test_a_missing_run_leaves_the_current_report_untouched(root, stored, tmp_pat
     with pytest.raises(FileNotFoundError, match=f"v-test/{trials[1].run}"):
         write_report(build(trials, SHORT, frozenset(), root=root, runs=runs, bootstrap=FAST), tmp_path)
     assert path.read_text() == "the current report"
+
+
+@pytest.mark.parametrize("wrong", [{"daily_sharpe": 0.5}, {"sessions": 7}])
+def test_a_run_that_does_not_agree_with_its_trial_is_refused(root, stored, wrong):  # noqa: F811
+    runs, (base, other) = stored
+    with pytest.raises(ValueError, match="does not agree with its trial"):
+        build([base, other.model_copy(update=wrong)], SHORT, frozenset(), root=root, runs=runs)
 
 
 def test_stock_days_without_premarket(root):  # noqa: F811

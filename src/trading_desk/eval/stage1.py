@@ -20,10 +20,10 @@ from trading_desk.engine.run_folder import RUNS
 from trading_desk.eval.bootstrap import Bootstrap, Interval, session_totals
 from trading_desk.eval.compare import BASE
 from trading_desk.eval.deflated_sharpe import DeflatedSharpe, deflated_sharpe
-from trading_desk.eval.metrics import Metrics, daily_equity, daily_returns, daily_sharpe, gross_pnl, measure
+from trading_desk.eval.metrics import Metrics, daily_equity, daily_returns, gross_pnl, measure
 from trading_desk.eval.report import REPORTS
 from trading_desk.eval.text import interval_text, pct, r_text, ratio, table
-from trading_desk.eval.trials import Trial
+from trading_desk.eval.trials import Trial, trial_of
 from trading_desk.eval.verdict import RULE, Comparison, compare
 
 REPORT = "stage-1.md"
@@ -70,15 +70,25 @@ def build(
     bootstrap: Bootstrap = RULE,
 ) -> Stage1:
     """Read the run of every trial and compute the report. Nothing is written."""
+    sessions = development_dates(load_calendar(root), trading.history)
+    stored = load_runs(trials, trading, sessions, runs)
+    reads_premarket = any(run.card["slots"]["signal"]["impl"] == LEVEL_SIGNAL for run in stored)
+    premarket = premarket_gaps(root, trading, bad_sessions) if reads_premarket else None
+    return analyse(stored, trials, sessions, trading, premarket, bootstrap)
+
+
+def load_runs(
+    trials: Sequence[Trial], trading: Trading, sessions: Sequence[date], runs: Path = RUNS
+) -> list[StoredRun]:
+    """The run of every trial, in the same order, once checked against it."""
     folders = [runs / trial.card / trial.run for trial in trials]
     missing = [f"{folder}" for folder in folders if not folder.is_dir()]
     if missing:
         raise FileNotFoundError(f"the report needs the run of every trial, missing: {', '.join(missing)}")
     stored = [load_run(folder, trading.history) for folder in folders]
-    sessions = development_dates(load_calendar(root), trading.history)
-    reads_premarket = any(run.card["slots"]["signal"]["impl"] == LEVEL_SIGNAL for run in stored)
-    premarket = premarket_gaps(root, trading, bad_sessions) if reads_premarket else None
-    return analyse(stored, trials, sessions, trading, premarket, bootstrap)
+    for run, trial in zip(stored, trials, strict=True):
+        _check_same(run, trial, sessions)
+    return stored
 
 
 def analyse(
@@ -98,10 +108,9 @@ def analyse(
     slippage = trading.costs.slippage_pct_per_side / 100
 
     rows = []
-    for run, trial in zip(runs, trials, strict=True):
+    for run in runs:
         trades, initial = run.trades, run.info["initial_equity"]
         returns = daily_returns(daily_equity(trades, sessions, initial), initial)
-        _check_same(run, trial, sessions, float(daily_sharpe(returns)))
         if run is base:
             comparison, expectancy = None, bootstrap.of_mean(base_totals, "r")
         else:
@@ -122,13 +131,13 @@ def analyse(
     return Stage1(rows, sessions, premarket, trading.costs.slippage_pct_per_side, bootstrap)
 
 
-def _check_same(run: StoredRun, trial: Trial, sessions: Sequence[date], sharpe: float) -> None:
-    """The folder must hold the result written in the trials."""
-    period = (run.start, run.end, trial.sessions)
+def _check_same(run: StoredRun, trial: Trial, sessions: Sequence[date]) -> None:
+    """The folder must hold the result written in the trials, over the whole development period."""
+    found = trial_of(run, sessions)
     if (
-        run.card["id"] != trial.card
-        or period != (sessions[0], sessions[-1], len(sessions))
-        or not isclose(sharpe, trial.daily_sharpe, rel_tol=1e-9)
+        (run.start, run.end) != (sessions[0], sessions[-1])
+        or (found.card, found.run, found.sessions) != (trial.card, trial.run, trial.sessions)
+        or not isclose(found.daily_sharpe, trial.daily_sharpe, rel_tol=1e-9)
     ):
         raise ValueError(f"{run.folder} does not agree with its trial: {trial}")
 
