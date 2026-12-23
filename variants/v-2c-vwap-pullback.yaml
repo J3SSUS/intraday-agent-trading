@@ -1,0 +1,7 @@
+id: v-2c-vwap-pullback
+hypothesis: "In a stock that has held above its VWAP for 30 minutes, buying the first pullback to it gives a better entry price than buying a breakout."
+extends: v0-base
+slots:
+  signal: {impl: vwap_pullback, trend_bars: 6, stop_bars: 3, max_entries_per_day: 1}
+requires: []
+accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}

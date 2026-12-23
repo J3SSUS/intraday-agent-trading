@@ -10,6 +10,12 @@ VARIANTS = ROOT / "variants"
 SIGNALS = {
     "v-2b-orb5": {"impl": "orb", "minutes": 5, "max_entries_per_day": 1},
     "v-2b-orb30": {"impl": "orb", "minutes": 30, "max_entries_per_day": 1},
+    "v-2c-vwap-pullback": {
+        "impl": "vwap_pullback",
+        "trend_bars": 6,
+        "stop_bars": 3,
+        "max_entries_per_day": 1,
+    },
 }
 
 

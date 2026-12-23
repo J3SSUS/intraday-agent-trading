@@ -1,8 +1,8 @@
 """Handmade bars for slot, chain and simulator tests: flat days that each test bends where it needs.
 
 Every regular 5-min bar is open 100, high 100.5, low 99.5, close 100, so the 15-min range is 99.5 to
-100.5 and its middle is 100. A test changes single bars by their start time in New York, or removes
-one with None.
+100.5 and its middle is 100. A bar's `vwap` is its close. A test changes single bars by their start
+time in New York, or removes one with None.
 """
 
 from collections.abc import Mapping
@@ -34,9 +34,9 @@ def day_bars(symbol: str, day: date, changes: Mapping[str, Mapping[str, float] |
         if change is None:
             continue
         bar = FLAT | dict(change)
+        bar.setdefault("vwap", bar["close"])
         rows.append({"symbol": symbol, "ts": ts, "session": day, "period": "regular", **bar})
     out = pd.DataFrame(rows)
-    out["vwap"] = out["close"]
     out["split_factor"] = 1.0
     return out
 
