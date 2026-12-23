@@ -16,6 +16,7 @@ SIGNALS = {
         "stop_bars": 3,
         "max_entries_per_day": 1,
     },
+    "v-2d-level-breakout": {"impl": "level_breakout", "max_entries_per_day": 1},
 }
 
 
