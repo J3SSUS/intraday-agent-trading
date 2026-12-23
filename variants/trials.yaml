@@ -4,3 +4,7 @@
   run: 20261221-212729
   sessions: 2491
   daily_sharpe: -0.030293448354205763
+- card: v-2b-orb5
+  run: 20261222-213943
+  sessions: 2491
+  daily_sharpe: -0.053056458518722746
