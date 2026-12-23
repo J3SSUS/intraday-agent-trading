@@ -22,11 +22,13 @@ from trading_desk.eval.metrics import (
     Metrics,
     daily_equity,
     daily_returns,
+    gross_pnl,
     max_drawdown,
     measure,
     net_return,
     sharpe,
 )
+from trading_desk.eval.text import interval_text, pct, r_text, ratio, table, usd
 from trading_desk.eval.trials import Trial
 from trading_desk.eval.verdict import RULE, Verdict, judge
 
@@ -88,7 +90,7 @@ def analyse(
     intervals = _return_intervals(returns["v0"], bootstrap)
     intervals |= {name: bootstrap.of_mean(totals, column) for name, column in TRADE_METRICS.items()}
 
-    gross = _gross_pnl(trades, trading.costs.slippage_pct_per_side / 100)
+    gross = gross_pnl(trades, trading.costs.slippage_pct_per_side / 100)
     start_of_day = equity["v0"].shift(1, fill_value=initial)
     filled = base.decisions[base.decisions["status"] == "filled"]
     return Stage0(
@@ -122,12 +124,6 @@ def _return_intervals(returns: pd.Series, bootstrap: Bootstrap) -> dict[str, Int
     return {name: bootstrap.of_returns(returns, metric) for name, metric in RETURN_METRICS.items()}
 
 
-def _gross_pnl(trades: pd.DataFrame, slippage: float) -> pd.Series:
-    """P&L of the same trades, with the same shares, if every fill had been at the price before slippage."""
-    entry, exit_ = trades["entry_price"] / (1 + slippage), trades["exit_price"] / (1 - slippage)
-    return trades["shares"] * trades["split_factor"] * (exit_ - entry)
-
-
 def _by_year(
     totals: pd.DataFrame, random_totals: Sequence[pd.DataFrame], v0: pd.Series, spy: pd.Series
 ) -> pd.DataFrame:
@@ -158,33 +154,12 @@ def _by_exit(trades: pd.DataFrame) -> pd.DataFrame:
 # --- Text ---
 
 
-def _pct(value: float) -> str:
-    return f"{100 * value:.1f}%"
-
-
-def _r(value: float) -> str:
-    return f"{value:.3f}"
-
-
-def _ratio(value: float) -> str:
-    return f"{value:.2f}"
-
-
-def _usd(value: float) -> str:
-    return f"{'-' if value < 0 else ''}US${abs(value):,.0f}"
-
-
-def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
-    lines = [header, ["---", *["---:"] * (len(header) - 1)], *rows]
-    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
-
-
 METRIC_ROWS: tuple[tuple[str, str, Callable[[float], str]], ...] = (
-    ("net_return", "Net return", _pct),
-    ("expectancy_r", "Mean R per trade", _r),
-    ("max_drawdown", "Maximum drawdown", _pct),
-    ("sharpe", "Sharpe, annualized", _ratio),
-    ("win_rate", "Win rate", _pct),
+    ("net_return", "Net return", pct),
+    ("expectancy_r", "Mean R per trade", r_text),
+    ("max_drawdown", "Maximum drawdown", pct),
+    ("sharpe", "Sharpe, annualized", ratio),
+    ("win_rate", "Win rate", pct),
     ("trades", "Trades", lambda n: f"{n:,.0f}"),
 )
 
@@ -228,28 +203,28 @@ def _verdict(s: Stage0) -> str:
     low, high = verdict.expectancy.low, verdict.expectancy.high
     side = "above" if low > 0 else "below" if high < 0 else "on both sides of"
     rows = [
-        ["1. Mean R above zero", _interval(verdict.expectancy, _r), "Met" if verdict.positive else "Not met"],
+        [
+            "1. Mean R above zero",
+            interval_text(verdict.expectancy, r_text),
+            "Met" if verdict.positive else "Not met",
+        ],
         [
             "2. Mean R above random entries",
-            _interval(versus, _r),
+            interval_text(versus, r_text),
             "Met" if verdict.beats_random else "Not met",
         ],
     ]
     return "\n\n".join(
         [
             answer,
-            _table(["Condition", "Value (90% interval)", "Result"], rows),
+            table(["Condition", "Value (90% interval)", "Result"], rows),
             f"The interval of V0's mean R is {side} zero, and {comparison}. A condition is met when the low "
             "end of its interval is above zero. The rule needs both, and was written in `DECISIONS.md` "
             "before any random run.",
-            f"**V0's own result was already known when the rule was written** ({_pct(s.v0.net_return)}). "
+            f"**V0's own result was already known when the rule was written** ({pct(s.v0.net_return)}). "
             "Only the comparison with random entries was unknown.",
         ]
     )
-
-
-def _interval(found: Interval, text: Callable[[float], str]) -> str:
-    return f"{text(found.value)} ({text(found.low)} to {text(found.high)})"
 
 
 def _results(s: Stage0) -> str:
@@ -257,11 +232,11 @@ def _results(s: Stage0) -> str:
     for name, label, text in METRIC_ROWS:
         row = [label]
         found = s.v0_intervals.get(name)
-        row.append(_interval(found, text) if found else text(getattr(s.v0, name)))
+        row.append(interval_text(found, text) if found else text(getattr(s.v0, name)))
         values = [getattr(metrics, name) for metrics in s.random]
         row.append(f"{text(np.mean(values))} ({text(min(values))} to {text(max(values))})")
         found = s.spy_intervals.get(name)
-        row.append(_interval(found, text) if found else "")
+        row.append(interval_text(found, text) if found else "")
         rows.append(row)
     header = [
         "",
@@ -271,7 +246,7 @@ def _results(s: Stage0) -> str:
     ]
     return (
         f"From {s.sessions[0]} to {s.sessions[-1]}, {len(s.sessions):,} sessions, starting with "
-        f"{_usd(s.base.info['initial_equity'])}.\n\n{_table(header, rows)}"
+        f"{usd(s.base.info['initial_equity'])}.\n\n{table(header, rows)}"
     )
 
 
@@ -283,14 +258,14 @@ def _notes(s: Stage0) -> str:
         discount = (
             f"The benchmark is a daily Sharpe of {s.deflated.benchmark:.4f}, what luck alone would give"
         )
-    blocks = " and ".join(f"{_interval(i, _r)} with blocks of {n}" for n, i in s.other_blocks.items())
+    blocks = " and ".join(f"{interval_text(i, r_text)} with blocks of {n}" for n, i in s.other_blocks.items())
     return "\n".join(
         [
             "- **Random entries** use V0's stocks, exit, sizing, queue and risk limits. Only the reason to "
             "buy changes. Each value is the mean of the seeds.",
             "- **SPY** is bought at the first open and held, with its dividends reinvested. It is a "
             "reference and not a condition: it is always invested, and V0 only for a few hours a day.",
-            f"- **Deflated Sharpe:** {_pct(s.deflated.probability)} probability that V0's true Sharpe is "
+            f"- **Deflated Sharpe:** {pct(s.deflated.probability)} probability that V0's true Sharpe is "
             f"above the benchmark, after {trials}. {discount}. Random entries and SPY are not trials.",
             f"- **Other block lengths:** V0's mean R is {blocks}. The verdict uses only blocks of 10 "
             "sessions.",
@@ -301,16 +276,16 @@ def _notes(s: Stage0) -> str:
 def _costs(s: Stage0) -> str:
     share = s.capped / s.v0.trades if s.v0.trades else 0.0
     rows = [
-        ["Mean R per trade", _r(s.gross_r), _r(s.v0.expectancy_r)],
-        ["Net return", _pct(s.gross_return), _pct(s.v0.net_return)],
+        ["Mean R per trade", r_text(s.gross_r), r_text(s.v0.expectancy_r)],
+        ["Net return", pct(s.gross_return), pct(s.v0.net_return)],
     ]
     return "\n\n".join(
         [
-            _table(["V0", "Before slippage", f"After {s.slippage_pct}% per side"], rows),
-            f"Slippage cost {_usd(s.slippage)}. The first column takes the same trades with the same shares: "
+            table(["V0", "Before slippage", f"After {s.slippage_pct}% per side"], rows),
+            f"Slippage cost {usd(s.slippage)}. The first column takes the same trades with the same shares: "
             "with more equity, the real run would have bought more.",
             f"**The {s.position_pct:.0f}% position limit reduced {s.capped:,} of {s.v0.trades:,} trades "
-            f"({_pct(share)}).** V0 asks to risk {s.risk_asked}% of the account per trade, and really risked "
+            f"({pct(share)}).** V0 asks to risk {s.risk_asked}% of the account per trade, and really risked "
             f"{s.risk_taken.mean():.2f}% on average (median {s.risk_taken.median():.2f}%). The returns in "
             "US$ therefore depend on the size limit more than on the risk per trade. R does not depend on "
             "the size.",
@@ -320,22 +295,29 @@ def _costs(s: Stage0) -> str:
 
 def _years(s: Stage0) -> str:
     rows = [
-        [f"{year}", f"{y['trades']:,.0f}", _r(y["r"]), _r(y["random_r"]), _pct(y["return"]), _pct(y["spy"])]
+        [
+            f"{year}",
+            f"{y['trades']:,.0f}",
+            r_text(y["r"]),
+            r_text(y["random_r"]),
+            pct(y["return"]),
+            pct(y["spy"]),
+        ]
         for year, y in s.by_year.iterrows()
     ]
     header = ["Year", "V0 trades", "V0 mean R", "Random mean R", "V0 return", "SPY return"]
     return (
-        f"{_table(header, rows)}\n\nThe first and last years may be incomplete. One year has too few trades "
+        f"{table(header, rows)}\n\nThe first and last years may be incomplete. One year has too few trades "
         "to draw conclusions from, and nothing here is used to tune V0."
     )
 
 
 def _exits(s: Stage0) -> str:
     rows = [
-        [f"`{reason}`", f"{e['trades']:,.0f}", _pct(e["trades"] / s.v0.trades), _r(e["r"]), _usd(e["pnl"])]
+        [f"`{reason}`", f"{e['trades']:,.0f}", pct(e["trades"] / s.v0.trades), r_text(e["r"]), usd(e["pnl"])]
         for reason, e in s.by_exit.iterrows()
     ]
-    return _table(["Exit", "Trades", "Share", "Mean R", "P&L"], rows)
+    return table(["Exit", "Trades", "Share", "Mean R", "P&L"], rows)
 
 
 def _caveats(s: Stage0) -> str:
