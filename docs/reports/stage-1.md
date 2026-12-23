@@ -1,6 +1,6 @@
 # Stage 1: does any variant improve on base V0?
 
-**No variant passes the rule** (1 run so far). Trials so far, V0 included: 2. From 2016-07-01 to 2026-05-29, 2,491 sessions.
+**No variant passes the rule** (2 run so far). Trials so far, V0 included: 3. From 2016-07-01 to 2026-05-29, 2,491 sessions.
 
 ## Rule
 
@@ -8,6 +8,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `v0-base` | -0.039 (-0.058 to -0.020) |  |  |  | Base |
 | `v-2b-orb5` | -0.059 (-0.077 to -0.040) | -0.020 (-0.036 to -0.004) | Not met | Not met | Does not pass |
+| `v-2b-orb30` | -0.031 (-0.052 to -0.011) | 0.007 (-0.007 to 0.022) | Not met | Not met | Does not pass |
 
 1. **Improves:** the mean R is at least 0.05 R above V0's, and the low end of the interval of the difference is above zero.
 2. **Above zero:** the low end of the interval of the variant's own mean R is above zero.
@@ -20,6 +21,7 @@ A variant needs both. Intervals are at 90%, from 10,000 resamples of blocks of 1
 | --- | ---: | ---: | ---: |
 | `v0-base` | 0.036 | -0.039 | 0.56% |
 | `v-2b-orb5` | 0.029 | -0.059 | 0.47% |
+| `v-2b-orb30` | 0.036 | -0.031 | 0.62% |
 
 Slippage is 0.02% per side. The stop distance is a percentage of the entry price: the closer the stop, the more R the same slippage takes.
 
@@ -29,15 +31,17 @@ Slippage is 0.02% per side. The stop distance is a percentage of the entry price
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `v0-base` | 10,076 | -33.6% | 37.6% | -0.48 | 40.9% |
 | `v-2b-orb5` | 11,843 | -50.0% | 54.7% | -0.84 | 38.4% |
+| `v-2b-orb30` | 8,865 | -26.7% | 31.8% | -0.38 | 43.0% |
 
 ## Luck
 
 | Card | Deflated Sharpe |
 | --- | ---: |
-| `v0-base` | 2.8% |
+| `v0-base` | 1.6% |
 | `v-2b-orb5` | 0.1% |
+| `v-2b-orb30` | 3.4% |
 
-The probability that the true Sharpe is above a daily 0.0084, the best that luck alone would give after 2 trials. It is shown as a warning and does not decide.
+The probability that the true Sharpe is above a daily 0.0131, the best that luck alone would give after 3 trials. It is shown as a warning and does not decide.
 
 ## Hypotheses
 
@@ -45,6 +49,7 @@ As written in each card before its run.
 
 - **`v0-base`:** Baseline: 15-min opening range breakout on the 10 fixed stocks, 2R target, 0.5% risk.
 - **`v-2b-orb5`:** Entering on the breakout of the first 5 minutes catches more of the day's move than waiting 15, enough to pay for the higher slippage in R of a closer stop.
+- **`v-2b-orb30`:** A 30-min range gives fewer false breakouts than a 15-min one, and its wider stop lowers the slippage in R.
 
 ## Runs
 
@@ -52,3 +57,4 @@ As written in each card before its run.
 | --- | ---: | ---: |
 | `v0-base` | `runs/v0-base/20261221-212729` | `3c78b7127e08e37911ca96204b097d291267bf6f` |
 | `v-2b-orb5` | `runs/v-2b-orb5/20261222-213943` | `3866b624fdb675ee0cfd32a72a63acc9c381d29f` |
+| `v-2b-orb30` | `runs/v-2b-orb30/20261222-215531` | `7169e3188c4f8cea91f4f05f04417fd690ff1599` |

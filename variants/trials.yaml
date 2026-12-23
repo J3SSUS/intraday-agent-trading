@@ -8,3 +8,7 @@
   run: 20261222-213943
   sessions: 2491
   daily_sharpe: -0.053056458518722746
+- card: v-2b-orb30
+  run: 20261222-215531
+  sessions: 2491
+  daily_sharpe: -0.02386812971636592
