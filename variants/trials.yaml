@@ -12,3 +12,7 @@
   run: 20261222-215531
   sessions: 2491
   daily_sharpe: -0.02386812971636592
+- card: v-2c-vwap-pullback
+  run: 20261222-221209
+  sessions: 2491
+  daily_sharpe: -0.26451569160754446
