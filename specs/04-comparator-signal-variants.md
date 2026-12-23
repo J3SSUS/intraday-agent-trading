@@ -1,6 +1,6 @@
 # SPEC 04 — Comparator and signal variants 2B, 2C and 2D
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 01 (market view and risk engine), SPEC 02 (backtest engine and cards), SPEC 03 (metrics, intervals, trials and MLflow)
 > **Backlog:** E4, tasks E4.1, E4.3, E4.4 and E4.5
 > **Date:** 2026-12-22
