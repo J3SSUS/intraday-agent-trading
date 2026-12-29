@@ -18,6 +18,7 @@ from trading_desk.core.config import History
 from trading_desk.data.history import development_dates, load_bars
 from trading_desk.data.market_calendar import load_calendar
 from trading_desk.features import indicators, levels
+from trading_desk.features.indicators import Opening
 
 WARMUP_SESSIONS = 100
 OPENING_RANGES = (5, 15, 30)
@@ -61,8 +62,12 @@ class MarketView:
         calendar: pd.DataFrame,
         sessions: Sequence[date],
         bad_sessions: Collection[tuple[str, date]],
+        openings: pd.DataFrame | None = None,
     ) -> None:
-        """`sessions` are the days that can be traded. Earlier bars are the warm-up."""
+        """`sessions` are the days that can be traded. Earlier bars are the warm-up.
+
+        `openings` is the table of `indicators.openings`, only for a card that selects with it.
+        """
         self._clock = clock
         self._sessions = frozenset(sessions)
         self._bad = frozenset(bad_sessions)
@@ -77,6 +82,7 @@ class MarketView:
             )
             for symbol, stock_bars in bars.groupby("symbol")
         }
+        self._openings = None if openings is None else _openings_by_day(openings)
 
     @classmethod
     def load(
@@ -145,6 +151,16 @@ class MarketView:
         stock = self._stock(symbol)
         return stock.daily.iloc[: int(np.searchsorted(stock.daily_sessions, self._today()))]
 
+    def openings(self) -> tuple[Opening, ...]:
+        """How unusual the opening volume of each stock is today, from 09:45 on. Before that, nothing.
+
+        It covers the month's whole list, not only the stocks whose bars are loaded.
+        """
+        if self._openings is None:
+            raise ValueError("this view was built without opening volumes")
+        usable_from, found = self._openings.get(self._today(), (None, ()))
+        return found if found and self._clock.now() >= usable_from else ()
+
     def _stock(self, symbol: str) -> _Stock:
         if symbol not in self._stocks:
             raise ValueError(f"{symbol} is not loaded")
@@ -197,6 +213,15 @@ def compute(
         levels.previous_highs(bars, sessions),
         levels.premarket_high(bars, sessions),
     ]
+
+
+def _openings_by_day(table: pd.DataFrame) -> dict[date, tuple[pd.Timestamp, tuple[Opening, ...]]]:
+    """For each session, when its values can be used and one `Opening` per stock."""
+    days = {}
+    for day, rows in table.groupby("session"):
+        stocks = zip(rows["symbol"], rows["rel_volume"], rows["last_price"], strict=True)
+        days[day] = (rows["usable_from"].max(), tuple(Opening(*stock) for stock in stocks))
+    return days
 
 
 def _ns(times: pd.Series) -> np.ndarray:

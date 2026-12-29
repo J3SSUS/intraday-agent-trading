@@ -13,7 +13,9 @@ import pytest
 from trading_desk.core.clock import NEW_YORK, SimulatedClock
 from trading_desk.data.market_calendar import build_calendar
 from trading_desk.features import market_view
+from trading_desk.features.indicators import openings
 from trading_desk.features.market_view import NAMES, MarketView
+from trading_desk.slots.selection.in_play import InPlay
 
 DAYS = [d.date() for d in pd.bdate_range("2024-09-02", periods=66)]
 EARLY_CLOSE, BAD, HALTED, LAST = DAYS[-5], DAYS[-4], DAYS[-3], DAYS[-1]
@@ -210,3 +212,78 @@ def test_the_sample_has_every_kind_of_day(history):
     halted = five_min[(five_min["session"] == HALTED) & (five_min["period"] == "regular")]
     assert not halted["ts"].between(at(HALTED, "09:40"), at(HALTED, "10:10")).any()
     assert isinstance(BAD, date)
+
+
+# --- The opening volumes and the selection of 1B ---
+
+
+def opening_view(history, bars=None, table=openings):
+    """`BAD` plays the part of a day that 1B skips."""
+    five_min, daily, calendar = history
+    bars = five_min if bars is None else bars
+    clock = SimulatedClock(MOMENTS[0])
+    found = table(bars.assign(split_factor=1.0), [day for day in DAYS if day != BAD])
+    return clock, MarketView(clock, five_min, daily, calendar, TRADED, set(), found)
+
+
+def seen_openings(clock, view, until=MOMENTS[-1]):
+    out = {}
+    for moment in (m for m in MOMENTS if m <= until):
+        clock.advance_to(moment)
+        out[moment] = view.openings()
+    return out
+
+
+def test_there_are_no_openings_before_0945_or_on_a_skipped_day(history):
+    for moment, found in seen_openings(*opening_view(history)).items():
+        known = moment >= at(moment.date(), "09:45") and moment.date() != BAD
+        assert {stock.symbol for stock in found} == (set(SYMBOLS) if known else set())
+
+
+def test_nothing_is_selected_before_0945_and_the_list_does_not_change_during_the_day(history):
+    clock, view = opening_view(history)
+    slot = InPlay(InPlay.Params(), trading=None)
+    lists = {}
+    for moment in MOMENTS:
+        clock.advance_to(moment)
+        lists.setdefault((moment.date(), moment >= at(moment.date(), "09:45")), set()).add(slot.symbols(view))
+    assert all(len(found) == 1 for found in lists.values())
+    assert all(lists[day, False] == {()} for day in TRADED)
+    assert all(set(*lists[day, True]) == (set() if day == BAD else set(SYMBOLS)) for day in TRADED)
+
+
+@pytest.mark.parametrize("day", [day for day in TRADED if day != BAD])
+def test_changing_any_later_bar_does_not_change_the_openings(history, day):
+    changed = history[0].copy()
+    later = changed["ts"] >= at(day, "09:45")
+    changed.loc[later, "volume"] *= 50
+    changed.loc[later, ["open", "high", "low", "close", "vwap"]] /= 10
+    until = at(day, "15:55")
+    before = seen_openings(*opening_view(history), until)
+    assert len(before[until]) == len(SYMBOLS)
+    assert seen_openings(*opening_view(history, changed), until) == before
+
+
+def test_deleting_the_future_does_not_change_the_openings(history):
+    full = seen_openings(*opening_view(history))
+    for cut in CUTS:
+        bars, _ = known_at(history[0], history[1], cut)
+        for moment, found in seen_openings(*opening_view(history, bars), cut).items():
+            assert found == full[moment]
+
+
+def test_openings_that_use_a_later_bar_are_caught(history):
+    def cheating(bars, sessions):
+        found = openings(bars, sessions, minutes=20)
+        return found.assign(usable_from=found["usable_from"] - pd.Timedelta(minutes=5))
+
+    full = seen_openings(*opening_view(history, table=cheating))
+    cut = at(LAST, "09:45")
+    bars, _ = known_at(history[0], history[1], cut)
+    assert seen_openings(*opening_view(history, bars, cheating), cut)[cut] != full[cut]
+
+
+def test_a_view_without_openings_says_so(history):
+    _, view = build(history)
+    with pytest.raises(ValueError, match="without opening volumes"):
+        view.openings()
