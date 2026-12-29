@@ -264,7 +264,7 @@ Rules of spec 04 (`specs/04-comparator-signal-variants.md`), written before the 
 - **Trials so far: 5.** The deflated Sharpe is 0.0% for every card, V0 included. 2C's Sharpe is so far from the others that it raises the benchmark for all of them.
 - **In 2D, when the previous bar is missing, the last one that traded is used.** The rule above did not say it. It was settled before the run: a missing bar almost always means that nobody traded.
 - **159 of the 24,900 usable stock-days of the development period have no pre-market,** and there 2D used the previous day's high.
-- **The champion is not chosen yet.** That needs 1B, in the next spec.
+- **The champion was not chosen here.** That needed 1B: see "E4: result of 1B and verdict".
 
 ## Quick tests of two multi-day strategies (December 28, 2026)
 
@@ -363,3 +363,41 @@ Downloaded with `uv run python -m trading_desk.data in-play` for the 119 months 
 - **March 2020 has fewer stocks to choose from.** On March 16 the whole market was halted seconds after the open, and only 315 stocks traded before 09:45. The others have no opening bar that day, so by the rule they cannot be selected that day or in the 14 sessions after it, through April 3. There were still at least 165 stocks at US$50 or more to choose from.
 - **Stocks that stop during a month:** 47 of the 59,500 entries have no opening bar in their month, and 130 stop before its last three sessions, because the company was bought, failed or changed its record. They are no longer selected from then on.
 - **About 60 selections lack one of their three opening bars,** almost half of them in the halts of March 2020. The rule accepts them, but V0's signal needs the three bars, so there will be no entry in those.
+
+## E4: result of 1B and verdict (December 28, 2026)
+
+**1B does not pass the rule.** Neither condition is met. It ran once, from commit `a3092e5`, over the 2,491 sessions from July 1, 2016 to May 29, 2026. The report is in `docs/reports/stage-1.md`.
+
+| | V0 | 1B |
+|---|---|---|
+| Mean R (90% interval) | -0.039 (-0.058 to -0.020) | -0.025 (-0.043 to -0.006) |
+| Improvement on V0 (90% interval) | | 0.014 (-0.009 to 0.037) |
+| Mean R before slippage | 0.036 | 0.016 |
+| Median stop distance | 0.56% | 1.28% |
+| Exits at target, at stop, by time | 19%, 48%, 33% | 13%, 38%, 49% |
+| Trades | 10,076 | 8,848 |
+| Net return | -33.6% | -49.1% |
+| Maximum drawdown | 37.6% | 54.3% |
+
+- **1B cannot be told apart from V0,** and it loses money after costs.
+- **Its hypothesis is not supported.** It said that breakouts in these stocks go further. Fewer of them reached the target than in V0, and almost half were closed by time. Its smaller loss in R fits its wider stops, which make slippage weigh less: before slippage its mean is lower than V0's. That last difference has no interval.
+- **It loses more money than V0 with a better mean R** because it risks more per trade: a median of US$222, against US$114.
+- **It traded 895 different stocks.** Only 139 of its 8,848 trades (1.6%) were in one of V0's base stocks.
+- **Survivorship bias:** some companies that disappeared before August 2018 are missing from the lists.
+- **Check:** all 8,848 trades were rebuilt from the stored bars with separate code. Signal, entry, stop, target, exit and R are the same in all of them.
+- **The random entries of 1B were not needed.** They were only for a 1B that passed, so step 12 of spec 05 was skipped.
+
+**Verdict of E4: none of the five variants passes.**
+
+| Variant | Improvement on V0 (90% interval) | Against V0 |
+|---|---|---|
+| 1B, stocks in play | 0.014 (-0.009 to 0.037) | Cannot be told apart |
+| 2B, 5 minutes | -0.020 (-0.036 to -0.004) | Worse |
+| 2B, 30 minutes | 0.007 (-0.007 to 0.022) | Cannot be told apart |
+| 2C, pullback to VWAP | -0.293 (-0.316 to -0.269) | Worse |
+| 2D, key level breakout | -0.088 (-0.113 to -0.063) | Worse |
+
+- **V0 is the provisional champion,** in `variants/champion.yaml`. It is the base on which E5 measures its filters. It has not shown an edge.
+- **The whole interval of the mean R is below zero for the six cards.** Changing which stocks are traded or when to enter was not enough to pay the costs.
+- **Trials so far: 6 cards,** the ones that the deflated Sharpe counts, and the two multi-day tests. The deflated Sharpe is 0.0% for every card.
+- **Nothing is adjusted after seeing this.** Another minimum price, number of stocks or stop would be a new variant, with its hypothesis and threshold written first.

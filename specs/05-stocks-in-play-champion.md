@@ -1,6 +1,6 @@
 # SPEC 05 — 1B stocks in play, E4 verdict and champion
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 01 (market view and risk engine), SPEC 02 (backtest engine and cards), SPEC 03 (metrics and random entries), SPEC 04 (comparator and rule to pass)
 > **Backlog:** E4, tasks E4.2 and E4.6
 > **Date:** 2026-12-28
