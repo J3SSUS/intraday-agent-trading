@@ -166,3 +166,19 @@ def load_universe_month(
     bars = bars[bars["session"] <= dates[-1]].reset_index(drop=True)
     splits = pd.read_parquet(folder / "splits.parquet", filters=[("symbol", "in", list(lists["symbol"]))])
     return lists, adjust_for_splits(bars, splits, as_of=dates[-1])
+
+
+def load_opening(root: Path, history: History, month: str, *, final_evaluation: bool = False) -> pd.DataFrame:
+    """Bars from 09:30 to 09:45 of a month's 500 stocks, for the month and the 14 usable sessions before it.
+
+    They are in New York time and in the share units of the month's last session.
+    """
+    first, last = pd.Period(month).start_time.date(), pd.Period(month).end_time.date()
+    dates = development_dates(load_calendar(root), history, first, last, final_evaluation=final_evaluation)
+    bars = pd.read_parquet(root / "in_play" / "opening" / f"{month}.parquet")
+    if bars["session"].max() > dates[-1]:
+        raise ValueError(f"the opening bars of {month} go past its last session")
+    bars["ts"] = bars["ts"].dt.tz_convert(TZ)
+    symbols = bars["symbol"].unique().tolist()
+    splits = pd.read_parquet(root / "universe" / "splits.parquet", filters=[("symbol", "in", symbols)])
+    return adjust_for_splits(bars, splits, as_of=dates[-1])
