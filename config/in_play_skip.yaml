@@ -1,0 +1,9 @@
+# Sessions on which 1B does not trade, reviewed by hand. They do not count in its volume averages either.
+# They apply to the whole list of 500 and only to 1B: bad_sessions.yaml lists single stocks and also applies to V0.
+# Write each new entry in DECISIONS.md, and run 1B again.
+
+- session: 2021-10-25
+  reason: Alpaca has only the 09:30 bar for several stocks, and it is not known for how many of the 500.
+
+- session: 2023-01-24
+  reason: The NYSE opened without its opening auction, which affected most of its stocks.

@@ -1,0 +1,5 @@
+# The card that E5 builds on. Read by `trading_desk.eval.champion`. This is not a card.
+card: v0-base
+provisional: true            # it did not show an edge: it is only the base for E5
+since: 2026-12-28            # the date of the verdict
+reason: "No E4 variant passed the rule."

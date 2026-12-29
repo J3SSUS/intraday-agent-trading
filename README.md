@@ -1,6 +1,6 @@
 # Trading Desk: a variant lab for intraday trading with agents
 
-_Status: stage 0 done (December 21, 2026). The data, the backtest engine and base V0 are built. **V0 has no edge:** it loses money after costs and is not distinguishable from random entries. See the [stage 0 report](docs/reports/stage-0.md). Next: selection and signal variants (stage 1). Nothing trades yet, not even in paper._
+_Status: stages 0 and 1 done (December 28, 2026). **V0 has no edge:** it loses money after costs and is not distinguishable from random entries ([stage 0 report](docs/reports/stage-0.md)). **None of the five selection and signal variants passes the rule** ([stage 1 report](docs/reports/stage-1.md)), so V0 stays as a provisional champion: the base for the next stage, not a strategy that makes money. Next: filters, starting with an ML model (stage 2). Nothing trades yet, not even in paper._
 
 **Technical details, diagrams and costs:** [docs/technical-design.md](docs/technical-design.md). **Decisions and check results:** [DECISIONS.md](DECISIONS.md).
 
@@ -128,7 +128,7 @@ Testing many variants on the same data makes it easy to find one that "wins" by 
 
 1. **Pre-registration card.** Before testing a variant, its hypothesis, metric and acceptance threshold are written down (`variants/*.yaml`). They do not change after seeing the result.
 2. **One change at a time.** Each variant is compared with the best configuration so far, changing a single slot or adding a single filter. If a variant depends on another one (the card's `requires` field), they are tested together as a pair and count as one trial. The level-based exit (4D) is tested with the base signal and with the key level breakout (2D).
-3. **Locked test data.** The last 6 months of history, fixed as June 1, 2026 onward, are not touched until the end. The code part of the final architecture is evaluated there only once; the LLM part is evaluated on the paper weeks.
+3. **Locked test data.** The last 6 months of history, fixed as June 1, 2026 onward, are not touched until the end, once the later search for a profitable strategy is finished. The code part of the final architecture is evaluated there only once; the LLM part is evaluated on the paper weeks.
 4. **Multiple-testing adjustment.** The report says how many variants were tested and corrects the metric for it (deflated Sharpe).
 5. **Confidence intervals.** No result is reported without its range; a difference within the range does not count as an improvement.
 6. **LLM variants go forward only.** The model may "remember" the past, so the variants that use one (1C and those in slot 3) are evaluated on periods after its training cutoff or in paper.
@@ -158,7 +158,7 @@ Testing many variants on the same data makes it easy to find one that "wins" by 
 | 3 | Risk, Alpaca paper, scheduling, news agent (3B and 1C), dashboard | One full unattended day in paper; the veto value starts being recorded |
 | 4 | Multi-agent (3C), exit and sizing variants (4, 6), "the LLM trades" (3D) starts in shadow | Multi-agent versus single agent versus no-context comparison |
 | 5 | Champion and challengers in paper, including 3D | At least 8 weeks recorded |
-| 6 | Final evaluation: the code part on the locked data, the LLM part on the paper weeks | Report on what worked and what did not |
+| 6 | Final evaluation, after the search for a profitable strategy: the code part on the locked data, the LLM part on the paper weeks | Report on what worked and what did not |
 
 ## Final architecture
 
@@ -188,7 +188,7 @@ The tests need no keys.
 
 ## References
 
-- [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill): scanner and simulation; starting point for variants 1B and 5B.
+- [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill): simulation; starting point for variant 5B. Its scanner is not used: it does not compute relative volume.
 - [TradingAgents](https://github.com/TauricResearch/TradingAgents): analyst roles and debate (variant 3C).
 - [QuantInsti, agent with Alpaca](https://www.quantinsti.com/articles/agentic-ai-portfolio-manager-alpaca-trading-bot/): a news LLM and an ML model that must agree.
 - [Opening range breakout replication](https://www.mql5.com/en/blogs/post/776235): after costs, the simple version breaks even.

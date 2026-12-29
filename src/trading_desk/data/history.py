@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Literal
 
 import duckdb
 import pandas as pd
@@ -146,3 +147,59 @@ def load_universe(
     bars = pd.read_parquet(folder / "daily" / f"{month}.parquet")
     bars = bars[bars["session"] < day].reset_index(drop=True)
     return lists, adjust_for_splits(bars, pd.read_parquet(folder / "splits.parquet"), as_of=day)
+
+
+def load_universe_month(
+    root: Path, history: History, month: str, *, final_evaluation: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """A month's 500 stocks and their daily bars, from three months before to the end of `month`.
+
+    Only for studies after the fact: it includes the month itself, which was not known when the list was
+    made. The bars are in the share units of the month's last session.
+    """
+    first, last = pd.Period(month).start_time.date(), pd.Period(month).end_time.date()
+    dates = development_dates(load_calendar(root), history, first, last, final_evaluation=final_evaluation)
+    folder = root / "universe"
+    lists = pd.read_parquet(folder / "lists.parquet", filters=[("month", "==", month)])
+    if lists.empty:
+        raise ValueError(f"there is no list for {month}")
+    bars = pd.read_parquet(folder / "daily" / f"{month}.parquet")
+    bars = bars[bars["session"] <= dates[-1]].reset_index(drop=True)
+    splits = pd.read_parquet(folder / "splits.parquet", filters=[("symbol", "in", list(lists["symbol"]))])
+    return lists, adjust_for_splits(bars, splits, as_of=dates[-1])
+
+
+def load_opening(root: Path, history: History, month: str, *, final_evaluation: bool = False) -> pd.DataFrame:
+    """Bars from 09:30 to 09:45 of a month's 500 stocks, with the 14 usable sessions before the month."""
+    return _load_in_play(root, history, month, "opening", final_evaluation)
+
+
+def load_selected(
+    root: Path,
+    history: History,
+    month: str,
+    timeframe: Literal["5min", "1min"],
+    *,
+    final_evaluation: bool = False,
+) -> pd.DataFrame:
+    """Regular-session bars of the stocks that 1B selected in a month.
+
+    The 5-min bars include the 14 usable sessions before each selected day. The 1-min bars are only of
+    the days on which the stock was selected.
+    """
+    return _load_in_play(root, history, month, timeframe, final_evaluation)
+
+
+def _load_in_play(
+    root: Path, history: History, month: str, folder: str, final_evaluation: bool
+) -> pd.DataFrame:
+    """In New York time and in the share units of the month's last session."""
+    first, last = pd.Period(month).start_time.date(), pd.Period(month).end_time.date()
+    dates = development_dates(load_calendar(root), history, first, last, final_evaluation=final_evaluation)
+    bars = pd.read_parquet(root / "in_play" / folder / f"{month}.parquet")
+    if bars["session"].max() > dates[-1]:
+        raise ValueError(f"the {folder} bars of {month} go past its last session")
+    bars["ts"] = bars["ts"].dt.tz_convert(TZ)
+    symbols = bars["symbol"].unique().tolist()
+    splits = pd.read_parquet(root / "universe" / "splits.parquet", filters=[("symbol", "in", symbols)])
+    return adjust_for_splits(bars, splits, as_of=dates[-1])

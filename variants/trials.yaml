@@ -20,3 +20,7 @@
   run: 20261222-221848
   sessions: 2491
   daily_sharpe: -0.062177273942889875
+- card: v-1b-in-play
+  run: 20261228-225524
+  sessions: 2491
+  daily_sharpe: -0.03400222194819533

@@ -117,11 +117,10 @@ class Trading(_Strict):
     history: History
 
 
-class BadSession(_Strict):
-    """A day whose stored data is unusable for some stocks."""
+class SkippedSession(_Strict):
+    """A day on which 1B does not trade."""
 
     session: date
-    symbols: Symbols
     reason: str = Field(min_length=1)
 
     @field_validator("session")
@@ -130,6 +129,12 @@ class BadSession(_Strict):
         if session.weekday() >= 5:
             raise ValueError(f"{session} is not a weekday")
         return session
+
+
+class BadSession(SkippedSession):
+    """A day whose stored data is unusable for some stocks."""
+
+    symbols: Symbols
 
 
 Provider = Literal["openai", "anthropic"]
@@ -215,3 +220,15 @@ def load_bad_sessions(root: Path = ROOT) -> frozenset[tuple[str, date]]:
     if repeated:
         raise ValueError(f"listed more than once in bad_sessions.yaml: {repeated}")
     return frozenset(pairs)
+
+
+def load_in_play_skip(root: Path = ROOT) -> frozenset[date]:
+    """The sessions of config/in_play_skip.yaml: 1B does not trade, and its averages leave them out."""
+    rows = TypeAdapter(tuple[SkippedSession, ...]).validate_python(
+        _read_yaml(root / "config" / "in_play_skip.yaml")
+    )
+    days = [row.session for row in rows]
+    repeated = sorted({str(day) for day in days if days.count(day) > 1})
+    if repeated:
+        raise ValueError(f"listed more than once in in_play_skip.yaml: {repeated}")
+    return frozenset(days)

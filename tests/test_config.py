@@ -12,6 +12,7 @@ from trading_desk.core.config import (
     Risk,
     Trading,
     load_bad_sessions,
+    load_in_play_skip,
     load_keys,
     load_settings,
 )
@@ -199,3 +200,47 @@ def test_malformed_bad_sessions_are_rejected(tmp_path, text, error):
 def test_a_missing_bad_sessions_file_is_an_error(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_bad_sessions(tmp_path)
+
+
+def write_in_play_skip(root, text):
+    (root / "config").mkdir(exist_ok=True)
+    (root / "config" / "in_play_skip.yaml").write_text(text)
+    return root
+
+
+def test_the_sessions_that_1b_skips():
+    assert load_in_play_skip() == {date(2021, 10, 25), date(2023, 1, 24)}
+
+
+def test_the_unusable_sessions_of_v0_do_not_change():
+    symbols = ("BA", "JNJ", "JPM", "WMT", "XOM")
+    days = (date(2021, 10, 25), date(2023, 1, 24))
+    assert load_bad_sessions() == {(symbol, day) for symbol in symbols for day in days}
+
+
+def test_an_empty_list_of_skipped_sessions_is_allowed(tmp_path):
+    assert load_in_play_skip(write_in_play_skip(tmp_path, "[]")) == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("- {session: 2021-10-25}", "reason"),
+        ("- {session: 2021-10-25, reason: ''}", "reason"),
+        ("- {session: 2021-10-24, reason: x}", "not a weekday"),
+        ("- {session: 2021-10-25, symbols: [BA], reason: x}", "symbols"),
+        ("", "tuple"),
+        (
+            "- {session: 2021-10-25, reason: x}\n- {session: 2021-10-25, reason: y}",
+            "more than once.*2021-10-25",
+        ),
+    ],
+)
+def test_malformed_skipped_sessions_are_rejected(tmp_path, text, error):
+    with pytest.raises(ValueError, match=error):
+        load_in_play_skip(write_in_play_skip(tmp_path, text))
+
+
+def test_a_missing_file_of_skipped_sessions_is_an_error(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        load_in_play_skip(tmp_path)

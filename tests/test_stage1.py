@@ -9,21 +9,25 @@ from test_engine_command import backtest, root  # noqa: F401 (root is a fixture)
 from test_report import CARD, FAST, SESSIONS, TRADING, make_run
 
 from trading_desk.core.clock import NEW_YORK
-from trading_desk.core.config import ROOT
+from trading_desk.core.config import ROOT, load_settings
 from trading_desk.data.history import development_dates, load_bars
 from trading_desk.data.market_calendar import load_calendar
 from trading_desk.data.runs import load_run
+from trading_desk.data.store import DATA_DIR
 from trading_desk.engine.__main__ import run as run_card
+from trading_desk.engine.run_folder import RUNS
+from trading_desk.eval.report import REPORTS
 from trading_desk.eval.stage1 import (
     REPORT,
     PremarketGaps,
     analyse,
     build,
+    load_runs,
     premarket_gaps,
     render,
     write_report,
 )
-from trading_desk.eval.trials import trial_of
+from trading_desk.eval.trials import load_trials, trial_of
 
 
 def variant(card, number, move, commit="abc"):
@@ -109,6 +113,39 @@ def test_the_premarket_is_only_mentioned_with_2d():
     text = render(stage1(premarket=PremarketGaps(187, 24_900)))
     assert "187 of 24,900 stock-days have no pre-market bar" in text
     assert "A thin pre-market is used as it is" in text
+
+
+def test_the_stocks_are_only_mentioned_with_1b(found):
+    assert found.in_play is None and "Stocks of 1B" not in render(found)
+    slots = GOOD.card["slots"] | {"selection": {"impl": "in_play"}}
+    trades = GOOD.trades.assign(symbol=[f"S{i % 7}" for i in range(len(GOOD.trades))])
+    trades.loc[trades.index[:3], "symbol"] = TRADING.universe.base[0]
+    with_1b = stage1(BAD, replace(GOOD, card=GOOD.card | {"slots": slots}, trades=trades))
+    assert (with_1b.in_play.different, with_1b.in_play.in_base) == (8, 3)
+    text = render(with_1b)
+    assert "1B traded 8 different stocks" in text
+    assert f"3 of its {len(trades):,} trades" in text
+    assert "survivorship bias" in text
+
+
+RECORDED = ("v0-base", "v-2b-orb5", "v-2b-orb30", "v-2c-vwap-pullback", "v-2d-level-breakout")
+
+
+@pytest.mark.skipif(
+    not (all((RUNS / card).is_dir() for card in RECORDED) and (DATA_DIR / "calendar.parquet").is_file()),
+    reason="needs the local data and runs",
+)
+def test_the_rows_of_the_recorded_cards_do_not_change():
+    """Except for the luck, which depends on how many trials there are."""
+    real = load_settings().trading
+    sessions = development_dates(load_calendar(DATA_DIR), real.history)
+    trials = [trial for trial in load_trials() if trial.card in RECORDED]
+    assert [trial.card for trial in trials] == list(RECORDED)
+    text = render(analyse(load_runs(trials, real, sessions), trials, sessions, real))
+    published = (REPORTS / REPORT).read_text(encoding="utf-8")
+    for card in RECORDED:
+        for section in ("Rule", "Costs", "Result", "Runs"):
+            assert line(text, f"| `{card}`", section) == line(published, f"| `{card}`", section)
 
 
 def test_it_warns_about_uncommitted_code():

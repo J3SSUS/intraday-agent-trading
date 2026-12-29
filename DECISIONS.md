@@ -264,4 +264,140 @@ Rules of spec 04 (`specs/04-comparator-signal-variants.md`), written before the 
 - **Trials so far: 5.** The deflated Sharpe is 0.0% for every card, V0 included. 2C's Sharpe is so far from the others that it raises the benchmark for all of them.
 - **In 2D, when the previous bar is missing, the last one that traded is used.** The rule above did not say it. It was settled before the run: a missing bar almost always means that nobody traded.
 - **159 of the 24,900 usable stock-days of the development period have no pre-market,** and there 2D used the previous day's high.
-- **The champion is not chosen yet.** That needs 1B, in the next spec.
+- **The champion was not chosen here.** That needed 1B: see "E4: result of 1B and verdict".
+
+## Quick tests of two multi-day strategies (December 28, 2026)
+
+Rules written before the script and before any result. The order of work does not change: 1B, the ML model and the agents come first, and the search for a profitable strategy comes later. These two tests only say whether a strategy held for several days deserves a spec then.
+
+**Why several days:** costs take about 0.07 R from an intraday trade with a stop at 0.56%. On larger moves they weigh much less.
+
+**They are not variants.** They hold overnight, have no stops and use neither the engine nor the risk engine, so nothing here can trade, not even in paper. A strategy that passes would need its own scope decision, risk rules and spec.
+
+**Common rules**
+
+- **Data:** the monthly lists of 500 stocks and their stored daily bars, July 1, 2016 to May 29, 2026. The locked period is not read.
+- **Costs:** 0.02% per side, also for the 500 used as a benchmark.
+- **Dividends:** not stored for the 500, so they are left out of both strategies and both benchmarks. SPY with dividends is shown as a reference.
+- **A stock that stops trading** is sold at its last close, and its share stays in cash until the planned exit. One with no bar on the entry day is not bought, and its share stays in cash.
+- **Every holding starts and ends within a month,** because the stored bars of a list end with its month.
+- **Suspicious prices:** daily moves above +100% or below -60% in stocks held are listed. A price is corrected only if it is shown to be a data error, never because of its effect on the result.
+
+**Test A, momentum.** Hypothesis: the strongest stocks of the last three months keep beating the rest for a month.
+
+- On the first session of each month, rank the 500 by their change from the first to the last close of the three previous calendar months. Stocks without a bar on the first of those sessions are left out.
+- Buy the top 50 in equal parts at that day's open, and sell at the last close of the month. The night between months is not held.
+- Benchmark: all 500 in equal parts, over the same hours.
+
+**Test B, rebound.** Hypothesis: a stock in an uptrend that falls sharply recovers part of the fall within a week.
+
+- Signal at the close: down 10% or more in 3 sessions, and still above its 50-session average.
+- Buy at the next open and sell at the close of the fifth session held. There are no entries in the last four sessions of a month.
+- Capital is split into five equal parts, one per entry day. Each stock gets an equal share of its part, 10% of it at most, and the rest stays in cash. A stock that signals again is bought again.
+- Benchmark: all 500 in equal parts, bought and sold at the same times and with the same amount of capital.
+
+**A test passes if both are met:**
+
+1. Its mean daily return minus that of the 500 is above zero: the low end of the 90% interval is above zero (10,000 resamples of blocks of 21 sessions, seed of spec 03).
+2. Its net return is higher than that of buy-and-hold SPY without dividends.
+
+One version of each, with no adjustments after seeing the result. Passing is a reason to write a spec, not evidence of an edge. Both count as trials whatever the result, here and not in `variants/trials.yaml`, which only holds cards run by the engine.
+
+**One addition to the data layer:** `load_universe_month` in `trading_desk.data.history` reads a whole month of a list, which `load_universe` cannot do because it stops before a given day. It refuses the locked period too.
+
+**Results** (December 28, 2026; `scripts/spikes/quick_multiday.py`; 2,491 sessions): **neither test passes.** Neither condition is met by either of them.
+
+| | Net return | Per year | Maximum drawdown | Sharpe, annualized |
+|---|---|---|---|---|
+| A, momentum | 128.1% | 8.7% | 75.1% | 0.43 |
+| The 500, same hours as A | 123.5% | 8.5% | 38.6% | 0.51 |
+| B, rebound | -36.9% | -4.6% | 67.1% | -0.23 |
+| The 500, same times and capital as B | 18.9% | 1.8% | 10.2% | 0.40 |
+| SPY without dividends | 261.2% | 13.9% | 34.2% | 0.82 |
+| SPY with dividends | 323.2% | 15.7% | 33.8% | 0.92 |
+
+- **Mean daily return minus that of the 500, times 252:** A 2.9% (90% interval -8.1% to 14.6%), B -5.4% (-12.4% to 1.8%).
+- **A makes money, but the choice of stocks is not shown to add anything:** it ends almost level with the 500, with twice their drawdown.
+- **B loses:** 3,677 buys with a mean of -0.14% and 46.4% winners, using 12.5% of the capital on average.
+- **SPY has one advantage:** it is held through every night, while A skips the night between months. This only affects the second condition.
+- **Prices:** nothing was corrected. The four most suspicious cases that were looked at (MLGO, SBET, EH, VTIQ) came with very high volume.
+- **Check:** both tests were recalculated with separate code for May 2017, June 2020, March 2023 and June 2025, with the same results.
+- **Trials so far: 7,** the five cards and these two. The deflated Sharpe of the reports counts only the cards.
+- **This rejects these two versions, not every momentum or rebound strategy.** Trying other lookbacks or thresholds now would be choosing after seeing the result.
+
+## E4: 1B and how the champion is chosen (December 28, 2026)
+
+Rules of spec 05 (`specs/05-stocks-in-play-champion.md`), written before its code and before 1B is run. The results of V0 and of the four signal variants were already known.
+
+1. **The selection rule of 1B.** At 09:45, the 10 stocks of the month's 500 with the highest relative volume from 09:30 to 09:45, among those priced at US$50 or more.
+   - Relative volume is the volume of those 15 minutes divided by its average over the 14 earlier sessions, adjusted for splits.
+   - The price is the last one at 09:45, as it really traded.
+   - A stock without opening bars today or in any of the 14 sessions is left out. Ties go in alphabetical order. If fewer than 10 qualify, only those are watched.
+   - The list does not change during the day.
+   - This rule takes the place of the day-trader-skill scanner, which does not compute relative volume.
+2. **1B does not trade on October 25, 2021 or January 24, 2023,** and those days do not count in its volume averages, which use earlier sessions instead. Both have wrong or missing bars, and which of the 500 stocks are affected is not known. V0's unusable sessions do not change. This settles the review of January 24, 2023 left open for 1B.
+3. **1B does not skip a stock on the day of a spin-off or special dividend.** This replaces the rule written in E2.6. 1B uses only the day's own prices, and only volume from earlier days. Alpaca's list of events has also shown errors.
+4. **1B downloads only what it needs, in two steps,** instead of the 5-min bars of all 500 stocks. First the bars from 09:30 to 09:45 of the 500. Then, for the stocks selected each day, the 5-min bars of that day and the 14 sessions before it, and the 1-min bars of that day. This closes the question left open in E2.6.
+5. **How the champion is chosen.** 1B must pass the rule of spec 04 and then beat random entries on the stocks it selected each day: with 20 seeds, the low end of the 90% interval of its mean R minus the random one must be above zero. Otherwise V0 stays as provisional champion, and work goes on to E5. Provisional means that it is the base for measuring filters, not that it has an edge.
+6. **The locked period is not used until the later search for a profitable strategy is finished.** This moves the final evaluation (E12) after that search. Used before, the period could not judge the strategy found.
+
+## Two probes before the ML model (December 28, 2026)
+
+Two quick notebooks to see whether V0's signals carry anything a model can learn, before approving spec 06: `scripts/spikes/ml_probe.ipynb` and `scripts/spikes/ml_probe_improve.ipynb`. They used V0's recorded signals up to December 29, 2023, with six yearly folds (2018 to 2023), fixed parameters and no tuning. No bar from 2024 on was loaded.
+
+- **How a trade ends is easy to predict, and says little about what it earns.** A logistic regression and LightGBM beat a constant probability in every year, with an AUC of 0.75 for "neither the target nor the stop". Yet the 20% of trades they valued most still lost money: -0.051 R and -0.016 R. What they mostly see is that a wide range or little time left makes both exits unlikely.
+- **Predicting R directly works better.** With every signal that arrived in time, 11,125 of them, 9 combinations of goal, features and model were compared. The best one, LightGBM with 28 features, gave its top 20% a mean of 0.059 R (90% interval 0.007 to 0.111), against -0.066 R for the rest. The difference is 0.125 R (0.072 to 0.178), in favor of the top group in all six years.
+- **It is not only the slippage saved with a wide stop.** Taking the 20% with the widest stop gives 0.002 R.
+- **This is not evidence of an edge.** It is the best of 9 combinations, the 20% was cut with the whole year already known, and there was no account and no limit of three positions.
+- **What it changes:** spec 06 predicts R instead of the ending, and its rule asks for the best signals to earn more than the rest and to make money.
+- **Consequence:** the years 2018 to 2023 have already been used to choose the goal of the model. Only January 2024 to May 2026 can judge it.
+- **Check:** the simulation of single signals gives the same exit as V0's run in 99.93% of its 7,616 trades, and the same R in those.
+
+## E4: the bars of 1B (December 28, 2026)
+
+Downloaded with `uv run python -m trading_desk.data in-play` for the 119 months of the development period, in a little under two hours: 1.0 GB in 357 files (0.19 GB of opening bars, 0.61 GB of 5-min bars and 0.26 GB of 1-min bars). Running it again wrote no files. Nothing here looks at any trading result.
+
+- **The selection:** 10 stocks on each of the 2,489 days that 1B trades, 24,890 in all. They are 1,068 different symbols, and only 375 of the selections (1.5%) are base stocks of V0. No day has fewer than 10. On a typical day 499 of the 500 stocks can be ranked, and 371 of those are at US$50 or more.
+- **Nothing is missing:** every selected stock has its 5-min bars for that day and the 14 usable sessions before it, and its 1-min bars for that day. No bar is from the locked period, outside the session or repeated.
+- **Same bars as V0's:** 623,381 bars of base stocks were compared with `data/bars/`. All the 5-min and 1-min bars of the selected stocks are identical. One opening bar differs: BA, January 26, 2022, 09:35. Alpaca now has one more trade in it, of 100 shares, with the same open, high, low and close. BA was not selected in the months that use that bar, and the two files are left as they are.
+- **March 2020 has fewer stocks to choose from.** On March 16 the whole market was halted seconds after the open, and only 315 stocks traded before 09:45. The others have no opening bar that day, so by the rule they cannot be selected that day or in the 14 sessions after it, through April 3. There were still at least 165 stocks at US$50 or more to choose from.
+- **Stocks that stop during a month:** 47 of the 59,500 entries have no opening bar in their month, and 130 stop before its last three sessions, because the company was bought, failed or changed its record. They are no longer selected from then on.
+- **About 60 selections lack one of their three opening bars,** almost half of them in the halts of March 2020. The rule accepts them, but V0's signal needs the three bars, so there will be no entry in those.
+
+## E4: result of 1B and verdict (December 28, 2026)
+
+**1B does not pass the rule.** Neither condition is met. It ran once, from commit `a3092e5`, over the 2,491 sessions from July 1, 2016 to May 29, 2026. The report is in `docs/reports/stage-1.md`.
+
+| | V0 | 1B |
+|---|---|---|
+| Mean R (90% interval) | -0.039 (-0.058 to -0.020) | -0.025 (-0.043 to -0.006) |
+| Improvement on V0 (90% interval) | | 0.014 (-0.009 to 0.037) |
+| Mean R before slippage | 0.036 | 0.016 |
+| Median stop distance | 0.56% | 1.28% |
+| Exits at target, at stop, by time | 19%, 48%, 33% | 13%, 38%, 49% |
+| Trades | 10,076 | 8,848 |
+| Net return | -33.6% | -49.1% |
+| Maximum drawdown | 37.6% | 54.3% |
+
+- **1B cannot be told apart from V0,** and it loses money after costs.
+- **Its hypothesis is not supported.** It said that breakouts in these stocks go further. Fewer of them reached the target than in V0, and almost half were closed by time. Its smaller loss in R fits its wider stops, which make slippage weigh less: before slippage its mean is lower than V0's. That last difference has no interval.
+- **It loses more money than V0 with a better mean R** because it risks more per trade: a median of US$222, against US$114.
+- **It traded 895 different stocks.** Only 139 of its 8,848 trades (1.6%) were in one of V0's base stocks.
+- **Survivorship bias:** some companies that disappeared before August 2018 are missing from the lists.
+- **Check:** all 8,848 trades were rebuilt from the stored bars with separate code. Signal, entry, stop, target, exit and R are the same in all of them.
+- **The random entries of 1B were not needed.** They were only for a 1B that passed, so step 12 of spec 05 was skipped.
+
+**Verdict of E4: none of the five variants passes.**
+
+| Variant | Improvement on V0 (90% interval) | Against V0 |
+|---|---|---|
+| 1B, stocks in play | 0.014 (-0.009 to 0.037) | Cannot be told apart |
+| 2B, 5 minutes | -0.020 (-0.036 to -0.004) | Worse |
+| 2B, 30 minutes | 0.007 (-0.007 to 0.022) | Cannot be told apart |
+| 2C, pullback to VWAP | -0.293 (-0.316 to -0.269) | Worse |
+| 2D, key level breakout | -0.088 (-0.113 to -0.063) | Worse |
+
+- **V0 is the provisional champion,** in `variants/champion.yaml`. It is the base on which E5 measures its filters. It has not shown an edge.
+- **The whole interval of the mean R is below zero for the six cards.** Changing which stocks are traded or when to enter was not enough to pay the costs.
+- **Trials so far: 6 cards,** the ones that the deflated Sharpe counts, and the two multi-day tests. The deflated Sharpe is 0.0% for every card.
+- **Nothing is adjusted after seeing this.** Another minimum price, number of stocks or stop would be a new variant, with its hypothesis and threshold written first.
