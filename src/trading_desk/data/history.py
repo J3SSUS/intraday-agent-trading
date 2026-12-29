@@ -146,3 +146,23 @@ def load_universe(
     bars = pd.read_parquet(folder / "daily" / f"{month}.parquet")
     bars = bars[bars["session"] < day].reset_index(drop=True)
     return lists, adjust_for_splits(bars, pd.read_parquet(folder / "splits.parquet"), as_of=day)
+
+
+def load_universe_month(
+    root: Path, history: History, month: str, *, final_evaluation: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """A month's 500 stocks and their daily bars, from three months before to the end of `month`.
+
+    Only for studies after the fact: it includes the month itself, which was not known when the list was
+    made. The bars are in the share units of the month's last session.
+    """
+    first, last = pd.Period(month).start_time.date(), pd.Period(month).end_time.date()
+    dates = development_dates(load_calendar(root), history, first, last, final_evaluation=final_evaluation)
+    folder = root / "universe"
+    lists = pd.read_parquet(folder / "lists.parquet", filters=[("month", "==", month)])
+    if lists.empty:
+        raise ValueError(f"there is no list for {month}")
+    bars = pd.read_parquet(folder / "daily" / f"{month}.parquet")
+    bars = bars[bars["session"] <= dates[-1]].reset_index(drop=True)
+    splits = pd.read_parquet(folder / "splits.parquet", filters=[("symbol", "in", list(lists["symbol"]))])
+    return lists, adjust_for_splits(bars, splits, as_of=dates[-1])

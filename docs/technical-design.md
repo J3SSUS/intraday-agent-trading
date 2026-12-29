@@ -129,7 +129,7 @@ accept_if: {metric: net_return, min_improvement: 0.05, ci: 0.90}
 
 | Slot | Base | Variants |
 |---|---|---|
-| 1 Selection | 10 fixed stocks | 1B relative volume ("stocks in play"), using the day-trader-skill scanner rules on Alpaca data, within the 500 stocks with the highest dollar volume (list recalculated monthly using past data only) · 1C relative volume + type of news catalyst (uses an LLM: measured in paper from stage 3) |
+| 1 Selection | 10 fixed stocks | 1B relative volume ("stocks in play"): at 09:45, the 10 stocks with the most unusual opening volume, priced at US$50 or more, within the 500 with the highest dollar volume (list recalculated monthly using past data only) · 1C relative volume + type of news catalyst (uses an LLM: measured in paper from stage 3) |
 | 2 Signal | 15-min range breakout | 2B 5- and 30-min ranges · 2C pullback to VWAP in a trend · 2D key level breakout |
 | 3 Context | None | 3B a single news agent with veto · 3C multi-agent debate · 3D the LLM trades, in shadow (replaces slots 2 to 5) |
 | 4 Exit | The signal's reference stop, 2R target | 4B ATR-based stop and target · 4C trailing stop · 4D level-based stop and target |
@@ -162,7 +162,7 @@ The same factors (distance to levels, 15-min and daily trend, RSI) are inputs to
 
 **Outside the chain:** variant 3D ("the LLM trades") replaces slots 2 to 5 at once, so it is not compared slot by slot but against the full champion ([section 4.3](#43-the-llm-trades-variant-3d-shadow-only)).
 
-**Only the scanner and the simulation are taken from day-trader-skill (MIT license),** as variants 1B and 5B. They are the point of comparison for our improved versions.
+**Only the simulation is taken from day-trader-skill (MIT license),** as variant 5B. It is the point of comparison for our improved version. Its scanner is not used: it does not compute relative volume, so 1B has its own rule ([section 6](#6-data)).
 
 ## 4. Agents
 
@@ -278,6 +278,8 @@ Each decision stores what every slot produced, so it can be audited. The outcome
 
 **1B universe.** The 500 stocks with the highest dollar volume, recalculated each month using only data from before that month. If delisted stocks are missing from the list, the backtest has survivorship bias and the report says so.
 
+**1B selection.** Once a day, at 09:45, the volume from 09:30 to 09:45 is divided by its average over the 14 earlier sessions. The 10 stocks with the highest result are watched for the rest of the day, among those priced at US$50 or more. A stock needs opening bars in all those sessions. Only the bars that this rule needs are downloaded, not the full 5-min history of the 500.
+
 ## 7. Evaluation
 
 ```mermaid
@@ -295,7 +297,7 @@ flowchart LR
 
 1. The hypothesis and the threshold are written down before testing the variant.
 2. One slot is changed, or one filter added, at a time. Variants that depend on another one are tested as a pair and count as one trial.
-3. The last 6 months of history, fixed as June 1, 2026 onward, stay locked until the final evaluation. The code part is evaluated there only once; the LLM part is evaluated on the paper weeks.
+3. The last 6 months of history, fixed as June 1, 2026 onward, stay locked until the final evaluation, which comes after the search for a profitable strategy. The code part is evaluated there only once; the LLM part is evaluated on the paper weeks.
 4. Every metric comes with its confidence interval, and the report states how many variants were tested.
 5. LLM variants are evaluated only on dates after the model's training cutoff, or in paper.
 6. Comparisons are always against buy-and-hold SPY and against random entries under the same rules.
@@ -439,7 +441,7 @@ intraday-agent-trading/
 ├── dashboard/                  # Streamlit
 ├── evals/                      # reviewed stories and injection cases
 ├── tests/
-└── third_party/day_trader_skill/   # scanner and simulation (MIT)
+└── third_party/day_trader_skill/   # simulation (MIT)
 ```
 
 ## 12. Stages
@@ -447,12 +449,12 @@ intraday-agent-trading/
 | Stage | Content | Done when |
 |---|---|---|
 | 0 | Bar download, engine, V0 base, random entries, metrics | Backtest report of the base and random entries versus SPY |
-| 1 | Selection and signal variants without an LLM (1B, 2B to 2D), day-trader-skill scanner | There is a winner, or it is clear that none beats the base |
+| 1 | Selection and signal variants without an LLM (1B, 2B to 2D) | There is a winner, or it is clear that none beats the base |
 | 2 | Filters: original and improved simulation, ML model, trend and market; calibration | Calibration report for 5B, 5C and 5D |
 | 3 | Risk, Alpaca paper, scheduling, news agent (3B and 1C), dashboard | One full unattended day in paper; the veto value starts being recorded |
 | 4 | Multi-agent, exit and sizing variants; 3D starts in shadow | 3C versus 3B versus no-context comparison |
 | 5 | Champion and challengers in paper, including 3D | 8 weeks recorded; verdict on rules versus LLM |
-| 6 | Final evaluation: the code part on the locked data, the LLM part on the paper weeks | Report on what worked and what did not |
+| 6 | Final evaluation, after the search for a profitable strategy: the code part on the locked data, the LLM part on the paper weeks | Report on what worked and what did not |
 
 ## 13. Risks and open items
 
@@ -482,7 +484,7 @@ The results for the checked items are in [DECISIONS.md](../DECISIONS.md).
 
 ## 14. References
 
-- [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill): scanner and simulation (variants 1B and 5B).
+- [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill): simulation (variant 5B).
 - [TradingAgents](https://github.com/TauricResearch/TradingAgents): bull and bear debate (variant 3C) and an LLM that decides the trade (variant 3D).
 - [Opening range breakout replication on 5 indices](https://www.mql5.com/en/blogs/post/776235): after costs, the simple version breaks even.
 - [Breakouts in "stocks in play"](https://www.quantconnect.com/research/18444/opening-range-breakout-for-stocks-in-play/): basis for variant 1B.

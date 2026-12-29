@@ -10,7 +10,7 @@ import yaml
 from trading_desk.core.config import ROOT
 from trading_desk.data import universe
 from trading_desk.data.corporate_actions import correct_splits
-from trading_desk.data.history import LockedPeriodError, load_universe
+from trading_desk.data.history import LockedPeriodError, load_universe, load_universe_month
 from trading_desk.data.market_calendar import build_calendar
 from trading_desk.data.store import write_if_changed
 
@@ -219,6 +219,21 @@ def test_the_reader_stops_before_the_day_and_respects_the_lock(root, calendar):
     assert set(bars.loc[bars["symbol"] == "AAPL", "close"]) == {4.0}  # only the split known that day
     with pytest.raises(LockedPeriodError):
         load_universe(root, history, date(2016, 8, 1))
+
+
+def test_the_month_reader_includes_the_month_and_respects_the_lock(root, calendar):
+    download(FakeDaily(), root, calendar)
+    write_if_changed(calendar, root / "calendar.parquet")
+    splits = pd.DataFrame({"symbol": ["AAPL"], "ex_date": [date(2016, 7, 20)], "ratio": [4.0]})
+    write_if_changed(splits, root / "universe" / "splits.parquet")
+    history = SimpleNamespace(start=date(2016, 7, 1), locked_from=date(2016, 8, 1))
+
+    lists, bars = load_universe_month(root, history, "2016-07")
+    assert set(bars["symbol"]) == set(lists["symbol"])
+    assert bars["session"].max() == date(2016, 7, 29)
+    assert bars.loc[bars["symbol"] == "AAPL", "split_factor"].iloc[0] == 4.0
+    with pytest.raises(LockedPeriodError):
+        load_universe_month(root, history, "2016-08")
 
 
 def test_monthly_volume_uses_the_symbols_of_the_last_day(tmp_path, calendar, monkeypatch):

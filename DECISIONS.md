@@ -265,3 +265,78 @@ Rules of spec 04 (`specs/04-comparator-signal-variants.md`), written before the 
 - **In 2D, when the previous bar is missing, the last one that traded is used.** The rule above did not say it. It was settled before the run: a missing bar almost always means that nobody traded.
 - **159 of the 24,900 usable stock-days of the development period have no pre-market,** and there 2D used the previous day's high.
 - **The champion is not chosen yet.** That needs 1B, in the next spec.
+
+## Quick tests of two multi-day strategies (December 28, 2026)
+
+Rules written before the script and before any result. The order of work does not change: 1B, the ML model and the agents come first, and the search for a profitable strategy comes later. These two tests only say whether a strategy held for several days deserves a spec then.
+
+**Why several days:** costs take about 0.07 R from an intraday trade with a stop at 0.56%. On larger moves they weigh much less.
+
+**They are not variants.** They hold overnight, have no stops and use neither the engine nor the risk engine, so nothing here can trade, not even in paper. A strategy that passes would need its own scope decision, risk rules and spec.
+
+**Common rules**
+
+- **Data:** the monthly lists of 500 stocks and their stored daily bars, July 1, 2016 to May 29, 2026. The locked period is not read.
+- **Costs:** 0.02% per side, also for the 500 used as a benchmark.
+- **Dividends:** not stored for the 500, so they are left out of both strategies and both benchmarks. SPY with dividends is shown as a reference.
+- **A stock that stops trading** is sold at its last close, and its share stays in cash until the planned exit. One with no bar on the entry day is not bought, and its share stays in cash.
+- **Every holding starts and ends within a month,** because the stored bars of a list end with its month.
+- **Suspicious prices:** daily moves above +100% or below -60% in stocks held are listed. A price is corrected only if it is shown to be a data error, never because of its effect on the result.
+
+**Test A, momentum.** Hypothesis: the strongest stocks of the last three months keep beating the rest for a month.
+
+- On the first session of each month, rank the 500 by their change from the first to the last close of the three previous calendar months. Stocks without a bar on the first of those sessions are left out.
+- Buy the top 50 in equal parts at that day's open, and sell at the last close of the month. The night between months is not held.
+- Benchmark: all 500 in equal parts, over the same hours.
+
+**Test B, rebound.** Hypothesis: a stock in an uptrend that falls sharply recovers part of the fall within a week.
+
+- Signal at the close: down 10% or more in 3 sessions, and still above its 50-session average.
+- Buy at the next open and sell at the close of the fifth session held. There are no entries in the last four sessions of a month.
+- Capital is split into five equal parts, one per entry day. Each stock gets an equal share of its part, 10% of it at most, and the rest stays in cash. A stock that signals again is bought again.
+- Benchmark: all 500 in equal parts, bought and sold at the same times and with the same amount of capital.
+
+**A test passes if both are met:**
+
+1. Its mean daily return minus that of the 500 is above zero: the low end of the 90% interval is above zero (10,000 resamples of blocks of 21 sessions, seed of spec 03).
+2. Its net return is higher than that of buy-and-hold SPY without dividends.
+
+One version of each, with no adjustments after seeing the result. Passing is a reason to write a spec, not evidence of an edge. Both count as trials whatever the result, here and not in `variants/trials.yaml`, which only holds cards run by the engine.
+
+**One addition to the data layer:** `load_universe_month` in `trading_desk.data.history` reads a whole month of a list, which `load_universe` cannot do because it stops before a given day. It refuses the locked period too.
+
+**Results** (December 28, 2026; `scripts/spikes/quick_multiday.py`; 2,491 sessions): **neither test passes.** Neither condition is met by either of them.
+
+| | Net return | Per year | Maximum drawdown | Sharpe, annualized |
+|---|---|---|---|---|
+| A, momentum | 128.1% | 8.7% | 75.1% | 0.43 |
+| The 500, same hours as A | 123.5% | 8.5% | 38.6% | 0.51 |
+| B, rebound | -36.9% | -4.6% | 67.1% | -0.23 |
+| The 500, same times and capital as B | 18.9% | 1.8% | 10.2% | 0.40 |
+| SPY without dividends | 261.2% | 13.9% | 34.2% | 0.82 |
+| SPY with dividends | 323.2% | 15.7% | 33.8% | 0.92 |
+
+- **Mean daily return minus that of the 500, times 252:** A 2.9% (90% interval -8.1% to 14.6%), B -5.4% (-12.4% to 1.8%).
+- **A makes money, but the choice of stocks is not shown to add anything:** it ends almost level with the 500, with twice their drawdown.
+- **B loses:** 3,677 buys with a mean of -0.14% and 46.4% winners, using 12.5% of the capital on average.
+- **SPY has one advantage:** it is held through every night, while A skips the night between months. This only affects the second condition.
+- **Prices:** nothing was corrected. The four most suspicious cases that were looked at (MLGO, SBET, EH, VTIQ) came with very high volume.
+- **Check:** both tests were recalculated with separate code for May 2017, June 2020, March 2023 and June 2025, with the same results.
+- **Trials so far: 7,** the five cards and these two. The deflated Sharpe of the reports counts only the cards.
+- **This rejects these two versions, not every momentum or rebound strategy.** Trying other lookbacks or thresholds now would be choosing after seeing the result.
+
+## E4: 1B and how the champion is chosen (December 28, 2026)
+
+Rules of spec 05 (`specs/05-stocks-in-play-champion.md`), written before its code and before 1B is run. The results of V0 and of the four signal variants were already known.
+
+1. **The selection rule of 1B.** At 09:45, the 10 stocks of the month's 500 with the highest relative volume from 09:30 to 09:45, among those priced at US$50 or more.
+   - Relative volume is the volume of those 15 minutes divided by its average over the 14 earlier sessions, adjusted for splits.
+   - The price is the last one at 09:45, as it really traded.
+   - A stock without opening bars today or in any of the 14 sessions is left out. Ties go in alphabetical order. If fewer than 10 qualify, only those are watched.
+   - The list does not change during the day.
+   - This rule takes the place of the day-trader-skill scanner, which does not compute relative volume.
+2. **1B does not trade on October 25, 2021 or January 24, 2023,** and those days do not count in its volume averages, which use earlier sessions instead. Both have wrong or missing bars, and which of the 500 stocks are affected is not known. V0's unusable sessions do not change. This settles the review of January 24, 2023 left open for 1B.
+3. **1B does not skip a stock on the day of a spin-off or special dividend.** This replaces the rule written in E2.6. 1B uses only the day's own prices, and only volume from earlier days. Alpaca's list of events has also shown errors.
+4. **1B downloads only what it needs, in two steps,** instead of the 5-min bars of all 500 stocks. First the bars from 09:30 to 09:45 of the 500. Then, for the stocks selected each day, the 5-min bars of that day and the 14 sessions before it, and the 1-min bars of that day. This closes the question left open in E2.6.
+5. **How the champion is chosen.** 1B must pass the rule of spec 04 and then beat random entries on the stocks it selected each day: with 20 seeds, the low end of the 90% interval of its mean R minus the random one must be above zero. Otherwise V0 stays as provisional champion, and work goes on to E5. Provisional means that it is the base for measuring filters, not that it has an edge.
+6. **The locked period is not used until the later search for a profitable strategy is finished.** This moves the final evaluation (E12) after that search. Used before, the period could not judge the strategy found.
