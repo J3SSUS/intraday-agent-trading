@@ -352,3 +352,14 @@ Two quick notebooks to see whether V0's signals carry anything a model can learn
 - **What it changes:** spec 06 predicts R instead of the ending, and its rule asks for the best signals to earn more than the rest and to make money.
 - **Consequence:** the years 2018 to 2023 have already been used to choose the goal of the model. Only January 2024 to May 2026 can judge it.
 - **Check:** the simulation of single signals gives the same exit as V0's run in 99.93% of its 7,616 trades, and the same R in those.
+
+## E4: the bars of 1B (December 28, 2026)
+
+Downloaded with `uv run python -m trading_desk.data in-play` for the 119 months of the development period, in a little under two hours: 1.0 GB in 357 files (0.19 GB of opening bars, 0.61 GB of 5-min bars and 0.26 GB of 1-min bars). Running it again wrote no files. Nothing here looks at any trading result.
+
+- **The selection:** 10 stocks on each of the 2,489 days that 1B trades, 24,890 in all. They are 1,068 different symbols, and only 375 of the selections (1.5%) are base stocks of V0. No day has fewer than 10. On a typical day 499 of the 500 stocks can be ranked, and 371 of those are at US$50 or more.
+- **Nothing is missing:** every selected stock has its 5-min bars for that day and the 14 usable sessions before it, and its 1-min bars for that day. No bar is from the locked period, outside the session or repeated.
+- **Same bars as V0's:** 623,381 bars of base stocks were compared with `data/bars/`. All the 5-min and 1-min bars of the selected stocks are identical. One opening bar differs: BA, January 26, 2022, 09:35. Alpaca now has one more trade in it, of 100 shares, with the same open, high, low and close. BA was not selected in the months that use that bar, and the two files are left as they are.
+- **March 2020 has fewer stocks to choose from.** On March 16 the whole market was halted seconds after the open, and only 315 stocks traded before 09:45. The others have no opening bar that day, so by the rule they cannot be selected that day or in the 14 sessions after it, through April 3. There were still at least 165 stocks at US$50 or more to choose from.
+- **Stocks that stop during a month:** 47 of the 59,500 entries have no opening bar in their month, and 130 stop before its last three sessions, because the company was bought, failed or changed its record. They are no longer selected from then on.
+- **About 60 selections lack one of their three opening bars,** almost half of them in the halts of March 2020. The rule accepts them, but V0's signal needs the three bars, so there will be no entry in those.
