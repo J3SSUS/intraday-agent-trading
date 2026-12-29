@@ -28,6 +28,7 @@ from trading_desk.eval.verdict import RULE, Comparison, compare
 
 REPORT = "stage-1.md"
 LEVEL_SIGNAL = "level_breakout"  # 2D, the only signal of this stage that reads the pre-market
+IN_PLAY = "in_play"  # 1B, the only selection of this stage that changes every day
 
 
 @dataclass(frozen=True)
@@ -52,10 +53,20 @@ class PremarketGaps:
 
 
 @dataclass(frozen=True)
+class StocksTraded:
+    """Which stocks 1B traded, against the fixed list of V0."""
+
+    different: int
+    trades: int
+    in_base: int  # trades in a stock of the fixed list
+
+
+@dataclass(frozen=True)
 class Stage1:
     rows: Sequence[Row]  # in the order of the trials
     sessions: Sequence[date]
     premarket: PremarketGaps | None  # only if 2D was run
+    in_play: StocksTraded | None  # only if 1B was run
     slippage_pct: float
     bootstrap: Bootstrap
 
@@ -128,7 +139,9 @@ def analyse(
                 deflated=deflated_sharpe(returns, sharpes),
             )
         )
-    return Stage1(rows, sessions, premarket, trading.costs.slippage_pct_per_side, bootstrap)
+    in_play = next((run for run in runs if run.card["slots"]["selection"]["impl"] == IN_PLAY), None)
+    stocks = None if in_play is None else stocks_traded(in_play, trading)
+    return Stage1(rows, sessions, premarket, stocks, trading.costs.slippage_pct_per_side, bootstrap)
 
 
 def _check_same(run: StoredRun, trial: Trial, sessions: Sequence[date]) -> None:
@@ -140,6 +153,11 @@ def _check_same(run: StoredRun, trial: Trial, sessions: Sequence[date]) -> None:
         or not isclose(found.daily_sharpe, trial.daily_sharpe, rel_tol=1e-9)
     ):
         raise ValueError(f"{run.folder} does not agree with its trial: {trial}")
+
+
+def stocks_traded(run: StoredRun, trading: Trading) -> StocksTraded:
+    symbols = run.trades["symbol"]
+    return StocksTraded(symbols.nunique(), len(symbols), int(symbols.isin(list(trading.universe.base)).sum()))
 
 
 def premarket_gaps(root: Path, trading: Trading, bad_sessions: Collection[tuple[str, date]]) -> PremarketGaps:
@@ -175,6 +193,8 @@ def render(s: Stage1) -> str:
     ]
     if s.premarket is not None:
         parts += ["## Pre-market of 2D", _premarket(s.premarket)]
+    if s.in_play is not None:
+        parts += ["## Stocks of 1B", _stocks(s.in_play)]
     parts += ["## Runs", _runs(s)]
     return "\n\n".join(parts) + "\n"
 
@@ -273,6 +293,16 @@ def _premarket(gaps: PremarketGaps) -> str:
         f"{gaps.without:,} of {gaps.total:,} stock-days have no pre-market bar, and there the level is the "
         "previous day's high. A thin pre-market is used as it is. Both are more common in some stocks and "
         "years than in others, so 2D is not exactly the same rule everywhere."
+    )
+
+
+def _stocks(found: StocksTraded) -> str:
+    return (
+        f"1B traded {found.different:,} different stocks. {found.in_base:,} of its {found.trades:,} trades "
+        f"({pct(found.in_base / found.trades)}) were in one of V0's 10 base stocks. A company that changed "
+        "its symbol counts once for each.\n\n"
+        "Its lists of 500 stocks have a small survivorship bias: some companies that disappeared before "
+        "August 2018 are missing."
     )
 
 
