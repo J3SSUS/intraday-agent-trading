@@ -1,0 +1,7 @@
+id: v-1b-in-play
+hypothesis: "Stocks trading far more than usual in the first 15 minutes have a reason to move that day, so their breakouts of the opening range go further than those of 10 fixed stocks."
+extends: v0-base
+slots:
+  selection: {impl: in_play, top: 10, min_price: 50.0, opening_minutes: 15, lookback_sessions: 14}
+requires: []
+accept_if: {metric: expectancy_r, min_improvement: 0.05, ci: 0.90}
