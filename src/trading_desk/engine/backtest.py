@@ -136,9 +136,16 @@ class Backtest:
         self._simulator = Simulator(trading.costs, minutes)
         self._slippage = trading.costs.slippage_pct_per_side / 100
 
-    def run(self, clock: SimulatedClock, view: MarketView, sessions: Sequence[date]) -> BacktestResult:
+    def run(
+        self,
+        clock: SimulatedClock,
+        view: MarketView,
+        sessions: Sequence[date],
+        equity: float | None = None,
+    ) -> BacktestResult:
+        """It starts with `equity`, or with the account's initial one."""
         result = BacktestResult()
-        equity = self._trading.account.initial_equity
+        equity = self._trading.account.initial_equity if equity is None else equity
         for session in sessions:
             times = session_times(self._calendar, self._trading.market, session)
             day = _Day(equity, self._slippage)

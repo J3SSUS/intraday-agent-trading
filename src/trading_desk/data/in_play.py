@@ -140,15 +140,33 @@ def download_opening(
     return written
 
 
-def selected_by_day(opening: pd.DataFrame, sessions: list[date]) -> dict[date, tuple[str, ...]]:
+def selected_by_day(
+    opening: pd.DataFrame, sessions: list[date], params: InPlay.Params | None = None
+) -> dict[date, tuple[str, ...]]:
     """What 1B selects each day of a month. The first 14 `sessions` only serve as history."""
     found = openings(opening, sessions, OPENING_MINUTES, LOOKBACK_SESSIONS)
-    params = InPlay.Params()
+    params = params or InPlay.Params()
     chosen = dict.fromkeys(sessions[LOOKBACK_SESSIONS:], ())
     for day, rows in found.groupby("session"):
         stocks = zip(rows["symbol"], rows["rel_volume"], rows["last_price"], strict=True)
         chosen[day] = select([Opening(*stock) for stock in stocks], params)
     return chosen
+
+
+def with_history(chosen: Mapping[date, Collection[str]], sessions: list[date]) -> dict[date, set[str]]:
+    """The stocks whose 5-min bars are needed on each session: selected that day or in the 14 after it."""
+    needed: dict[date, set[str]] = {}
+    for i, day in enumerate(sessions[LOOKBACK_SESSIONS:]):
+        for earlier in sessions[i : i + LOOKBACK_SESSIONS + 1]:
+            needed.setdefault(earlier, set()).update(chosen.get(day, ()))
+    return needed
+
+
+def missing_bars(bars: pd.DataFrame, wanted: Mapping[date, Collection[str]]) -> str:
+    """The wanted stocks and sessions that have no bar, as text. Empty if there are none."""
+    stored = set(zip(bars["symbol"], bars["session"], strict=True))
+    missing = sorted({(symbol, day) for day, symbols in wanted.items() for symbol in symbols} - stored)
+    return ", ".join(f"{symbol} {day}" for symbol, day in missing)
 
 
 def download_selected(
@@ -173,10 +191,6 @@ def download_selected(
         chosen = selected_by_day(load_opening(root, history, month), dates)
         if not any(chosen.values()):
             raise RuntimeError(f"{month}: no stock was selected")
-        with_history: dict[date, set[str]] = {}
-        for i, day in enumerate(dates[LOOKBACK_SESSIONS:]):
-            for needed in dates[i : i + LOOKBACK_SESSIONS + 1]:
-                with_history.setdefault(needed, set()).update(chosen[day])
         # Only a fingerprint of the selection is kept, to notice that the rule or the bars changed.
         text = ";".join(f"{day}:{','.join(symbols)}" for day, symbols in chosen.items())
         covers = {
@@ -184,16 +198,13 @@ def download_selected(
             "through": str(dates[-1]),
             "selection": hashlib.sha256(text.encode()).hexdigest(),
         }
-        for timeframe, wanted in (("5min", with_history), ("1min", chosen)):
+        for timeframe, wanted in (("5min", with_history(chosen, dates)), ("1min", chosen)):
             path = selected_path(root, timeframe, month)
             if _covers(path) == covers:
                 continue
             df = _fetch_days(client, days, wanted, timeframe, _chosen_on(calendar, month), workers)
-            stored = set(zip(df["symbol"], df["session"], strict=True))
-            missing = sorted({(s, day) for day, symbols in wanted.items() for s in symbols} - stored)
-            if missing:
-                names = ", ".join(f"{symbol} {day}" for symbol, day in missing)
-                raise RuntimeError(f"{month}: no {timeframe} bars for {names}")
+            if missing := missing_bars(df, wanted):
+                raise RuntimeError(f"{month}: no {timeframe} bars for {missing}")
             _write(df, path, covers)
             written += 1
             log(f"{month} {timeframe}: {len(df):,} bars of {df['symbol'].nunique()} stocks")
