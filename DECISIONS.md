@@ -340,3 +340,15 @@ Rules of spec 05 (`specs/05-stocks-in-play-champion.md`), written before its cod
 4. **1B downloads only what it needs, in two steps,** instead of the 5-min bars of all 500 stocks. First the bars from 09:30 to 09:45 of the 500. Then, for the stocks selected each day, the 5-min bars of that day and the 14 sessions before it, and the 1-min bars of that day. This closes the question left open in E2.6.
 5. **How the champion is chosen.** 1B must pass the rule of spec 04 and then beat random entries on the stocks it selected each day: with 20 seeds, the low end of the 90% interval of its mean R minus the random one must be above zero. Otherwise V0 stays as provisional champion, and work goes on to E5. Provisional means that it is the base for measuring filters, not that it has an edge.
 6. **The locked period is not used until the later search for a profitable strategy is finished.** This moves the final evaluation (E12) after that search. Used before, the period could not judge the strategy found.
+
+## Two probes before the ML model (December 28, 2026)
+
+Two quick notebooks to see whether V0's signals carry anything a model can learn, before approving spec 06: `scripts/spikes/ml_probe.ipynb` and `scripts/spikes/ml_probe_improve.ipynb`. They used V0's recorded signals up to December 29, 2023, with six yearly folds (2018 to 2023), fixed parameters and no tuning. No bar from 2024 on was loaded.
+
+- **How a trade ends is easy to predict, and says little about what it earns.** A logistic regression and LightGBM beat a constant probability in every year, with an AUC of 0.75 for "neither the target nor the stop". Yet the 20% of trades they valued most still lost money: -0.051 R and -0.016 R. What they mostly see is that a wide range or little time left makes both exits unlikely.
+- **Predicting R directly works better.** With every signal that arrived in time, 11,125 of them, 9 combinations of goal, features and model were compared. The best one, LightGBM with 28 features, gave its top 20% a mean of 0.059 R (90% interval 0.007 to 0.111), against -0.066 R for the rest. The difference is 0.125 R (0.072 to 0.178), in favor of the top group in all six years.
+- **It is not only the slippage saved with a wide stop.** Taking the 20% with the widest stop gives 0.002 R.
+- **This is not evidence of an edge.** It is the best of 9 combinations, the 20% was cut with the whole year already known, and there was no account and no limit of three positions.
+- **What it changes:** spec 06 predicts R instead of the ending, and its rule asks for the best signals to earn more than the rest and to make money.
+- **Consequence:** the years 2018 to 2023 have already been used to choose the goal of the model. Only January 2024 to May 2026 can judge it.
+- **Check:** the simulation of single signals gives the same exit as V0's run in 99.93% of its 7,616 trades, and the same R in those.
