@@ -4,6 +4,7 @@ uv run python -m trading_desk.data download
 uv run python -m trading_desk.data minutes     # 1-min bars of the base stocks, for the simulator
 uv run python -m trading_desk.data quality
 uv run python -m trading_desk.data universe    # the 500 stocks of each month, for variant 1B
+uv run python -m trading_desk.data in-play     # the bars of the stocks that 1B selects, after universe
 """
 
 import argparse
@@ -13,8 +14,8 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from trading_desk.core.config import ROOT, load_settings
-from trading_desk.data import macro, universe
+from trading_desk.core.config import ROOT, load_in_play_skip, load_settings
+from trading_desk.data import in_play, macro, universe
 from trading_desk.data.bars import download_bars
 from trading_desk.data.corporate_actions import download_corporate_actions, download_market_splits
 from trading_desk.data.http import HttpClient
@@ -111,10 +112,27 @@ def build_universe(args: argparse.Namespace, now: datetime) -> None:
     print("Changed:", {name: value for name, value in changed.items() if value} or "nothing")
 
 
+def download_in_play(args: argparse.Namespace, now: datetime) -> None:
+    """Only the development period: `--since` and `--until` can shorten it, never extend it."""
+    history = load_settings().trading.history
+    calendar = load_calendar(args.root)
+    months = [m for m in in_play.development_months(calendar, history) if args.since <= m <= args.until]
+    if not months:
+        raise SystemExit("no month of the development period in that range")
+    lists = pd.read_parquet(args.root / "universe" / "lists.parquet")
+    review = yaml.safe_load((ROOT / "config" / "universe_review.yaml").read_text(encoding="utf-8"))
+    skip, alpaca = load_in_play_skip(), alpaca_client()
+    files = in_play.download_opening(
+        alpaca, args.root, calendar, history, lists, review["first_days"], skip, months
+    )
+    files += in_play.download_selected(alpaca, args.root, calendar, history, skip, months)
+    print("Files written:", files)
+
+
 def main() -> None:
     base = list(load_settings().trading.universe.base)
     parser = argparse.ArgumentParser(prog="trading_desk.data", description=__doc__)
-    parser.add_argument("command", choices=["download", "minutes", "quality", "universe"])
+    parser.add_argument("command", choices=["download", "minutes", "quality", "universe", "in-play"])
     parser.add_argument("--symbols", nargs="+", default=[*base, BENCHMARK])
     parser.add_argument("--since", default="2016-01", help="first month, YYYY-MM")
     parser.add_argument("--until", default="9999-12", help="last month, YYYY-MM")
@@ -125,6 +143,7 @@ def main() -> None:
         "minutes": download_minutes,
         "quality": quality,
         "universe": build_universe,
+        "in-play": download_in_play,
     }
     commands[args.command](args, datetime.now(UTC))
 

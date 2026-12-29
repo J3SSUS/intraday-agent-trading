@@ -1,10 +1,14 @@
 """The bars that 1B needs: one Parquet file per month, only for the development period.
 
+It takes two steps. The opening bars of the 500 stocks decide which ones are selected each day, with the
+same function as the backtest. Then only the bars of the selected stocks are downloaded.
+
 Prices are stored as they traded, under the symbol each company had when the month's list was made.
 A file records what it covers, so a finished month is never requested again.
 """
 
-from collections.abc import Callable, Collection
+import hashlib
+from collections.abc import Callable, Collection, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -15,10 +19,12 @@ import pyarrow.parquet as pq
 
 from trading_desk.core.config import History
 from trading_desk.data.bars import API_TIMEFRAME, COLUMNS, SCHEMA, Timeframe
-from trading_desk.data.history import development_dates
+from trading_desk.data.history import development_dates, load_opening
 from trading_desk.data.http import HttpClient
 from trading_desk.data.market_calendar import trading_sessions
 from trading_desk.data.store import write_table
+from trading_desk.features.indicators import Opening, openings
+from trading_desk.slots.selection.in_play import InPlay, select
 
 URL = "https://data.alpaca.markets/v2/stocks/bars"
 OPENING_MINUTES = 15
@@ -28,6 +34,10 @@ IN_PLAY_SCHEMA = pa.schema([("symbol", pa.string()), *SCHEMA])
 
 def opening_path(root: Path, month: str) -> Path:
     return root / "in_play" / "opening" / f"{month}.parquet"
+
+
+def selected_path(root: Path, timeframe: Timeframe, month: str) -> Path:
+    return root / "in_play" / timeframe / f"{month}.parquet"
 
 
 def fetch_session(
@@ -103,7 +113,6 @@ def download_opening(
     months = development_months(calendar, history) if months is None else months
     # Every month is checked before the first request, so a locked one downloads nothing.
     sessions = {month: month_sessions(calendar, history, month, skip) for month in months}
-    all_sessions = trading_sessions(calendar)["session"]
     written = 0
     for month, days in sessions.items():
         symbols = sorted(lists.loc[lists["month"] == month, "symbol"])
@@ -117,23 +126,102 @@ def download_opening(
         path = opening_path(root, month)
         if _covers(path) == covers:
             continue
-        chosen_on = all_sessions[all_sessions < pd.Period(month).start_time.date()].iloc[-1]
-
-        def fetch(day, symbols=symbols, chosen_on=chosen_on) -> pd.DataFrame:
-            end = day.open + pd.Timedelta(minutes=OPENING_MINUTES)
-            bars = fetch_session(client, symbols, "5min", day.session, day.open, end, chosen_on)
-            if bars.empty:
-                raise RuntimeError(f"{day.session}: Alpaca returned no opening bars")
-            return bars
-
-        with ThreadPoolExecutor(workers) as pool:
-            df = pd.concat(pool.map(fetch, days.itertuples()), ignore_index=True)
+        until_0945 = days.assign(close=days["open"] + pd.Timedelta(minutes=OPENING_MINUTES))
+        wanted = dict.fromkeys(days["session"], symbols)
+        df = _fetch_days(client, until_0945, wanted, "5min", _chosen_on(calendar, month), workers)
+        silent = sorted(set(days["session"]) - set(df["session"]))
+        if silent:
+            raise RuntimeError(f"Alpaca returned no opening bars on {', '.join(map(str, silent))}")
         for symbol, first_day in first_days:
             df = df[(df["symbol"] != symbol) | (df["session"] >= first_day)]
         _write(df, path, covers)
         written += 1
         log(f"{month} opening: {len(df):,} bars of {df['symbol'].nunique()} stocks")
     return written
+
+
+def selected_by_day(opening: pd.DataFrame, sessions: list[date]) -> dict[date, tuple[str, ...]]:
+    """What 1B selects each day of a month. The first 14 `sessions` only serve as history."""
+    found = openings(opening, sessions, OPENING_MINUTES, LOOKBACK_SESSIONS)
+    params = InPlay.Params()
+    chosen = dict.fromkeys(sessions[LOOKBACK_SESSIONS:], ())
+    for day, rows in found.groupby("session"):
+        stocks = zip(rows["symbol"], rows["rel_volume"], rows["last_price"], strict=True)
+        chosen[day] = select([Opening(*stock) for stock in stocks], params)
+    return chosen
+
+
+def download_selected(
+    client: HttpClient,
+    root: Path,
+    calendar: pd.DataFrame,
+    history: History,
+    skip: Collection[date],
+    months: list[str] | None = None,
+    workers: int = 4,
+    log: Callable[[str], None] = print,
+) -> int:
+    """Regular-session bars of the selected stocks, from the stored opening bars. Returns the files written.
+
+    5-min bars of each selected day and the 14 usable sessions before it, and 1-min bars of that day.
+    """
+    months = development_months(calendar, history) if months is None else months
+    sessions = {month: month_sessions(calendar, history, month, skip) for month in months}
+    written = 0
+    for month, days in sessions.items():
+        dates = days["session"].tolist()
+        chosen = selected_by_day(load_opening(root, history, month), dates)
+        if not any(chosen.values()):
+            raise RuntimeError(f"{month}: no stock was selected")
+        with_history: dict[date, set[str]] = {}
+        for i, day in enumerate(dates[LOOKBACK_SESSIONS:]):
+            for needed in dates[i : i + LOOKBACK_SESSIONS + 1]:
+                with_history.setdefault(needed, set()).update(chosen[day])
+        # Only a fingerprint of the selection is kept, to notice that the rule or the bars changed.
+        text = ";".join(f"{day}:{','.join(symbols)}" for day, symbols in chosen.items())
+        covers = {
+            "first": str(dates[0]),
+            "through": str(dates[-1]),
+            "selection": hashlib.sha256(text.encode()).hexdigest(),
+        }
+        for timeframe, wanted in (("5min", with_history), ("1min", chosen)):
+            path = selected_path(root, timeframe, month)
+            if _covers(path) == covers:
+                continue
+            df = _fetch_days(client, days, wanted, timeframe, _chosen_on(calendar, month), workers)
+            stored = set(zip(df["symbol"], df["session"], strict=True))
+            missing = sorted({(s, day) for day, symbols in wanted.items() for s in symbols} - stored)
+            if missing:
+                names = ", ".join(f"{symbol} {day}" for symbol, day in missing)
+                raise RuntimeError(f"{month}: no {timeframe} bars for {names}")
+            _write(df, path, covers)
+            written += 1
+            log(f"{month} {timeframe}: {len(df):,} bars of {df['symbol'].nunique()} stocks")
+    return written
+
+
+def _chosen_on(calendar: pd.DataFrame, month: str) -> date:
+    """The day the month's list was made: the last session before the month."""
+    sessions = trading_sessions(calendar)["session"]
+    return sessions[sessions < pd.Period(month).start_time.date()].iloc[-1]
+
+
+def _fetch_days(
+    client: HttpClient,
+    days: pd.DataFrame,
+    wanted: Mapping[date, Collection[str]],
+    timeframe: Timeframe,
+    asof: date,
+    workers: int,
+) -> pd.DataFrame:
+    """The bars of the `wanted` symbols of each session, from its open to its close."""
+
+    def fetch(day) -> pd.DataFrame:
+        return fetch_session(client, wanted[day.session], timeframe, day.session, day.open, day.close, asof)
+
+    with ThreadPoolExecutor(workers) as pool:
+        found = pool.map(fetch, [day for day in days.itertuples() if wanted.get(day.session)])
+        return pd.concat(found, ignore_index=True)
 
 
 def _covers(path: Path) -> dict[str, str] | None:
