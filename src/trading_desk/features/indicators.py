@@ -8,6 +8,7 @@ Bars of unusable sessions are removed first, with `without_bad_sessions`.
 
 from bisect import bisect_left
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import date
 
 import pandas as pd
@@ -164,6 +165,42 @@ def relative_volume(
             )
         )
     return pd.concat(parts).sort_values("usable_from").reset_index(drop=True)
+
+
+@dataclass(frozen=True)
+class Opening:
+    """One stock at 09:45."""
+
+    symbol: str
+    rel_volume: float  # volume from 09:30 to 09:45 / its average over the 14 earlier sessions
+    last_price: float  # real US$, not split-adjusted
+
+
+def openings(bars: pd.DataFrame, sessions: Sequence[date], minutes: int = 15, n: int = 14) -> pd.DataFrame:
+    """How unusual the opening volume of each stock is. Unlike the others, it takes many stocks at once.
+
+    `sessions` are the usable ones, in order: the first n only serve as history. A stock has a row on a
+    session only if it traded in those minutes that day and in each of the n sessions before it.
+    """
+    if list(sessions) != sorted(set(sessions)):
+        raise ValueError("sessions must be in order and not repeated")
+    usable_from = _open_of(bars) + pd.Timedelta(minutes=minutes)
+    inside = (bars["period"] == "regular") & (bars["ts"] < usable_from) & bars["session"].isin(sessions)
+    today = (
+        bars.assign(usable_from=usable_from, last_price=bars["close"] * bars["split_factor"])[inside]
+        .sort_values("ts")
+        .groupby(["session", "symbol"], as_index=False)
+        .agg(
+            usable_from=("usable_from", "first"), volume=("volume", "sum"), last_price=("last_price", "last")
+        )
+    )
+    table = today.pivot(index="session", columns="symbol", values="volume").reindex(list(sessions))
+    # Added one by one, so a day's average depends on nothing but its own n sessions.
+    usual = sum(table.shift(i) for i in range(1, n + 1)) / n
+    ratio = (table / usual.where(usual > 0)).rename_axis(index="session", columns="symbol")
+    found = today.merge(ratio.stack().rename("rel_volume").reset_index(), on=["session", "symbol"])
+    found = found.dropna(subset="rel_volume").sort_values(["session", "symbol"], ignore_index=True)
+    return found[["session", "usable_from", "symbol", "rel_volume", "last_price"]]
 
 
 def _smoothed(values: pd.Series, n: int, alpha: float) -> pd.Series:
